@@ -460,11 +460,9 @@ select.wide{padding:0 12px;border:0}
 const CONFIG = {
   center: [36.3504, 127.3845], zoom: 12,
   bounds: { south: 36.18, west: 127.24, north: 36.50, east: 127.56 },
-  // 어두운 지도 그림 (CARTO 무료 지도, 바탕 자료는 OpenStreetMap)
   tiles: {
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    subdomains: 'abcd',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 기여자 &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 기여자',
     maxZoom: 19
   },
   geocodeDelayMs: 1100,  // Nominatim 이용 규칙: 1초에 1번 이하
@@ -641,7 +639,7 @@ const hasLeaflet = typeof L !== 'undefined';
 let map, markerLayer, meMarker, markers = new Map();
 if (hasLeaflet) {
   map = L.map('map', { zoomControl: false, attributionControl: true }).setView(CONFIG.center, CONFIG.zoom);
-  L.tileLayer(CONFIG.tiles.url, { maxZoom: CONFIG.tiles.maxZoom, subdomains: CONFIG.tiles.subdomains, attribution: CONFIG.tiles.attribution, detectRetina: false }).addTo(map);
+  L.tileLayer(CONFIG.tiles.url, { maxZoom: CONFIG.tiles.maxZoom, attribution: CONFIG.tiles.attribution }).addTo(map);
   map.attributionControl.setPrefix(false);
   markerLayer = L.layerGroup().addTo(map);
   map.on('click', e => {
@@ -668,8 +666,9 @@ function pinIcon(s) {
 function drawPins() {
   if (!hasLeaflet) return;
   markerLayer.clearLayers(); markers.clear();
-  // 지도에는 모든 구의 핀을 보여 준다(구 버튼은 그 구로 지도를 옮기는 용도)
+  // 구를 고르면 그 구의 핀만 보여 준다(기본은 전체)
   for (const s of STATIONS) {
+    if (state.gu && s.gu !== state.gu) continue;
     const c = coordOf(s); if (!c) continue;
     const m = L.marker([c.lat, c.lng], { icon: pinIcon(s), title: s.name, keyboard: false, zIndexOffset: state.sel === s.id ? 500 : 0 })
       .on('click', ev => { L.DomEvent.stopPropagation(ev); openCard(s.id, false); });
@@ -997,7 +996,7 @@ function renderInfo() {
       <h3>사용법</h3>
       <ol class="steps">
         <li><b>내 위치 찾기</b>를 누르고 위치 권한을 허용하면 파란 점으로 내 위치가 보이고, 가장 가까운 주유소를 알려 줘요.</li>
-        <li>위쪽 <b>구 버튼</b>(대덕구·동구·서구·유성구·중구)을 누르면 지도가 그 구로 이동해요. <b>전체</b>는 대전 전체를 보여 줘요.</li>
+        <li>위쪽 <b>구 버튼</b>(대덕구·동구·서구·유성구·중구)을 누르면 그 구의 핀만 보이고 지도가 그 구로 이동해요. <b>전체</b>는 대전 전체 핀을 보여 줘요.</li>
         <li>지도의 <b>빨간 핀</b>을 누르면 주유소 이름·주소·거리가 나와요. <b>길찾기</b>를 누르면 네이버지도·티맵·카카오맵 중 골라서 바로 안내받아요.</li>
         <li><b>☆ 즐겨찾기</b>를 누르면 핀이 노랗게 바뀌고, 목록 탭에서 ★ 즐겨찾기만 따로 볼 수 있어요.</li>
         <li><b>목록 탭</b>에선 가까운 순으로 볼 수 있고, 1km·3km·5km로 거리를 좁힐 수 있어요. 누르면 지도에서 바로 보여 줘요.</li>
@@ -1027,7 +1026,7 @@ function renderInfo() {
       <h3>위치 다시 찾기</h3>
       <button class="wide" id="retryBtn">못 찾은 곳만 다시 찾기 (${fails}곳)</button>
     </div>
-    <div class="note" style="padding:0 4px">가맹점으로 등록돼 있어도 실제 결제가 안 될 수 있으니 처음 가는 곳은 결제 전에 확인해 주세요.<br>지도 © OpenStreetMap 기여자 © CARTO · 좌표 변환 Nominatim</div>`;
+    <div class="note" style="padding:0 4px">가맹점으로 등록돼 있어도 실제 결제가 안 될 수 있으니 처음 가는 곳은 결제 전에 확인해 주세요.<br>지도 © OpenStreetMap 기여자 · 좌표 변환 Nominatim</div>`;
   $('navSel').onchange = e => { store.nav = e.target.value; save(); toast(store.nav ? `기본 내비: ${NAV_APPS[store.nav].label}` : '길찾기 때마다 앱을 골라요'); };
   $('csvBtn').onclick = () => $('csvFile').click();
   $('expBtn').onclick = () => {
@@ -1068,7 +1067,7 @@ $('jsonFile').onchange = async e => {
 $('chips').addEventListener('click', e => {
   const b = e.target.closest('[data-gu]'); if (!b) return;
   state.gu = b.dataset.gu;
-  closeCard(); renderChips(); renderList();
+  closeCard(); renderChips(); drawPins(); renderList();
   if (state.tab === 'map') focusGu(state.gu); else pendingFocus = true;
 });
 $('subchips').addEventListener('click', e => {
