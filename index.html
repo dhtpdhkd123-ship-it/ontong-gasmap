@@ -480,7 +480,7 @@ select.wide{padding:0 12px;border:0}
    1. 설정: 지도 타일과 주소→좌표 변환은 여기 한 곳에서만 바꾼다
    ========================================================= */
 // 버전: 큰 변화.기능 추가.수정 (0.x는 앱 등록 전 시험판). 바꿀 때마다 올리고 CHANGELOG.md에 적는다.
-const APP_VERSION = '0.10.3';
+const APP_VERSION = '0.10.4';
 const CONFIG = {
   center: [36.3504, 127.3845], zoom: 12,
   bounds: { south: 36.18, west: 127.24, north: 36.50, east: 127.56 },
@@ -1127,6 +1127,19 @@ function renderInfo() {
       <h3>기본 내비</h3>
       <select class="wide" id="navSel">${navOpts.map(([v, t]) => `<option value="${v}"${store.nav === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
       <div class="note">정해 두면 길찾기를 누를 때 고르지 않고 바로 그 앱이 열려요.</div>
+    </div>
+    <div class="box">
+      <h3>이용 안내와 책임</h3>
+      <ul class="steps">
+        <li><b>개인 제작 비공식 서비스예요.</b> 대전광역시, 온통대전 운영 기관, 한국석유공사(오피넷)와 관계없고, 이들이 만들거나 확인한 서비스가 아니에요.</li>
+        <li><b>정보가 실제와 다를 수 있어요.</b> 가맹점 목록은 공공데이터 기준일 자료라 그 뒤에 바뀐 가맹점은 반영되지 않았을 수 있어요. 결제 가능 여부는 주유소에서 결제 전에 꼭 확인해 주세요.</li>
+        <li><b>기름 가격은 참고용이에요.</b> 오피넷 자료를 하루 3번 받아 보여 주는 거라 지금 주유소에 붙은 가격과 다를 수 있어요.</li>
+        <li><b>캐시백 비율·한도는 바뀔 수 있어요.</b> 정확한 내용은 온통대전 공식 앱과 대전시 발표에서 확인해 주세요.</li>
+        <li><b>위치는 내 폰 안에서만 써요.</b> 내 위치, 즐겨찾기, 고친 위치는 이 기기에만 저장되고 제작자에게 보내지지 않아요. 주소 검색과 지도 그림은 OpenStreetMap 서버에서 받아 와요.</li>
+        <li><b>길찾기는 다른 앱이 안내해요.</b> 네이버지도·티맵·카카오맵 등 연결한 앱의 경로와 정보는 그 앱이 책임져요. 운전 중에는 화면을 조작하지 마세요.</li>
+        <li><b>책임의 한계:</b> 이 서비스는 무료로, 있는 그대로 제공돼요. 여기 나온 정보를 믿고 생긴 헛걸음, 가격 차이, 캐시백 미적립 같은 손해에 대해 제작자는 책임지지 않아요.</li>
+        <li>서비스는 예고 없이 바뀌거나 멈출 수 있어요.</li>
+      </ul>
     </div>
     <div class="note" style="padding:0 4px">가맹점으로 등록돼 있어도 실제 결제가 안 될 수 있으니 처음 가는 곳은 결제 전에 확인해 주세요.<br>가맹점 정보 기준일 ${esc(DATA_INFO.baseDate)} · 주유소 ${STATIONS.length}곳 (공공데이터포털)<br>${PRICES_AT ? `기름 가격 오피넷(한국석유공사) · ${esc(PRICES_AT)} 기준, 하루 3번 갱신이라 실제 가격과 다를 수 있어요<br>` : ''}지도 © OpenStreetMap 기여자 · 좌표 변환 Nominatim<br>버전 ${APP_VERSION}</div>`;
   $('navSel').onchange = e => { store.nav = e.target.value; save(); toast(store.nav ? `기본 내비: ${NAV_APPS[store.nav].label}` : '길찾기 때마다 앱을 골라요'); };
