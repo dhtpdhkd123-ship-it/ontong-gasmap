@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f5c4d">
+<title>온통대전 주유소맵</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+/* 온통대전 주유소맵 1차 시안
+   화면: 지도 전체 + 위쪽 검색·필터 + 아래쪽 목록 패널 + 주유소 카드
+   색: 짙은 청록(바탕 막대), 흰색, 노랑(즐겨찾기·선택), 파랑(내 위치), 주황(위치 미지정) */
+:root{
+  --teal:#0f5c4d; --teal2:#0b4639; --ink:#14201d; --sub:#5b6b67; --line:#e3e9e7;
+  --bg:#ffffff; --soft:#f3f6f5; --yellow:#ffd23f; --blue:#2b7bff; --warn:#e8590c;
+  --safeB:env(safe-area-inset-bottom,0px); --safeT:env(safe-area-inset-top,0px);
+}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{font:16px/1.45 "Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:var(--ink);background:var(--soft);overflow:hidden;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+#map{position:fixed;inset:0;z-index:1;background:#dde5e2}
+
+/* 위쪽 막대 */
+.top{position:fixed;left:0;right:0;top:0;z-index:20;padding:calc(10px + var(--safeT)) 12px 10px;background:var(--teal);color:#fff;box-shadow:0 2px 12px rgba(0,0,0,.18)}
+.row{display:flex;gap:8px;align-items:center}
+.search{flex:1;display:flex;align-items:center;background:#fff;border-radius:14px;padding:0 12px;height:48px;color:var(--ink)}
+.search input{flex:1;border:0;outline:0;font-size:16px;height:100%;background:transparent}
+.icon-btn{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:var(--teal2);color:#fff;font-size:22px;flex:none}
+.chips{display:flex;gap:6px;overflow-x:auto;margin-top:8px;padding-bottom:2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;height:38px;padding:0 14px;border-radius:19px;background:rgba(255,255,255,.14);color:#fff;font-size:15px;white-space:nowrap}
+.chip.on{background:#fff;color:var(--teal);font-weight:700}
+.chip.fav.on{background:var(--yellow);color:var(--ink)}
+.sep{flex:none;width:1px;background:rgba(255,255,255,.3);margin:6px 2px}
+
+/* 진행 표시 */
+.cb{margin-top:8px;font-size:13px;color:#e4f2ee}
+.cb b{color:var(--yellow);font-size:14px}
+.progress{display:none;margin-top:8px;font-size:13px;color:#e4f2ee}
+.progress.show{display:block}
+.bar{height:6px;background:rgba(255,255,255,.2);border-radius:3px;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;width:0;background:var(--yellow);transition:width .3s}
+
+/* 내 위치 버튼 */
+.locate{position:fixed;right:12px;z-index:15;width:56px;height:56px;border-radius:50%;background:#fff;box-shadow:0 3px 14px rgba(0,0,0,.25);display:grid;place-items:center;transition:bottom .25s}
+.locate svg{width:26px;height:26px}
+.locate.on svg{color:var(--blue)}
+
+/* 아래 패널 */
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:18;background:var(--bg);border-radius:20px 20px 0 0;box-shadow:0 -4px 20px rgba(0,0,0,.18);display:flex;flex-direction:column;height:38vh;transition:height .25s;padding-bottom:var(--safeB)}
+.sheet.big{height:78vh}
+.sheet.small{height:84px}
+.handle{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 16px 8px;min-height:58px}
+.handle .grip{position:absolute;left:50%;top:6px;width:40px;height:5px;margin-left:-20px;border-radius:3px;background:#d0d8d5}
+.handle b{font-size:17px}
+.handle small{display:block;color:var(--sub);font-size:13px}
+.size-btn{height:40px;padding:0 14px;border-radius:12px;background:var(--soft);font-size:14px;color:var(--teal);font-weight:600;flex:none}
+.list{flex:1;overflow-y:auto;border-top:1px solid var(--line);-webkit-overflow-scrolling:touch}
+.item{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:12px 16px;border-bottom:1px solid var(--line);min-height:64px}
+.item:active{background:var(--soft)}
+.item .nm{font-weight:700;font-size:16px}
+.item .ad{color:var(--sub);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .txt{flex:1}
+.dist{flex:none;font-weight:700;color:var(--teal);font-size:15px;white-space:nowrap}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;margin-left:4px;vertical-align:2px}
+.tag.warn{background:#fff0e6;color:var(--warn)}
+.tag.apx{background:#eef1f0;color:var(--sub)}
+.star{color:#d4a400}
+.empty{padding:28px 16px;color:var(--sub);text-align:center}
+
+/* 주유소 카드 */
+.card{position:fixed;left:10px;right:10px;bottom:calc(12px + var(--safeB));z-index:30;background:#fff;border-radius:20px;box-shadow:0 8px 30px rgba(0,0,0,.28);padding:16px;display:none;max-width:560px;margin:0 auto}
+.card.show{display:block}
+.card h2{margin:0 36px 2px 0;font-size:20px;line-height:1.25}
+.card .ad{color:var(--sub);font-size:14px}
+.card .meta{margin:6px 0 12px;font-size:14px;color:var(--sub)}
+.card .meta b{color:var(--teal);font-size:16px}
+.card .x{position:absolute;right:8px;top:8px;width:44px;height:44px;border-radius:50%;font-size:22px;color:var(--sub)}
+.btns{display:flex;gap:8px}
+.btn{flex:1;height:54px;border-radius:14px;font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px}
+.btn.main{background:var(--teal);color:#fff}
+.btn.sub{background:var(--soft);color:var(--ink)}
+.btn.sub.on{background:var(--yellow)}
+.card .more{margin-top:10px;display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--sub);gap:8px}
+.link-btn{color:var(--teal);font-weight:600;font-size:14px;padding:8px 0;text-decoration:underline}
+
+/* 선택 창(길찾기·설정) */
+.dim{position:fixed;inset:0;z-index:40;background:rgba(10,20,18,.45);display:none;align-items:flex-end;justify-content:center}
+.dim.show{display:flex}
+.dialog{background:#fff;width:100%;max-width:560px;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + var(--safeB));max-height:88vh;overflow-y:auto}
+.dialog h3{margin:0 0 4px;font-size:19px}
+.dialog p{margin:0 0 12px;color:var(--sub);font-size:14px}
+.opt{display:flex;align-items:center;gap:12px;width:100%;height:58px;padding:0 14px;border-radius:14px;background:var(--soft);margin-bottom:8px;font-size:17px;font-weight:600;text-align:left}
+.opt .dot{width:30px;height:30px;border-radius:9px;flex:none;display:grid;place-items:center;color:#fff;font-size:13px;font-weight:800}
+.check{display:flex;align-items:center;gap:10px;min-height:48px;font-size:15px}
+.check input{width:22px;height:22px}
+.sec{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+.sec h4{margin:0 0 8px;font-size:16px}
+.wide{width:100%;height:52px;border-radius:14px;background:var(--soft);font-size:16px;font-weight:600;margin-bottom:8px}
+.wide.main{background:var(--teal);color:#fff}
+select.wide{padding:0 12px;border:0}
+.note{font-size:13px;color:var(--sub);line-height:1.5}
+.note a{color:var(--teal)}
+
+/* 위치 지정 모드 */
+.pickbar{position:fixed;left:10px;right:10px;top:calc(12px + var(--safeT));z-index:35;background:var(--ink);color:#fff;border-radius:16px;padding:12px 14px;display:none;align-items:center;gap:10px;max-width:560px;margin:0 auto}
+.pickbar.show{display:flex}
+.pickbar span{flex:1;font-size:15px}
+.pickbar button{height:44px;padding:0 14px;border-radius:12px;background:#fff;color:var(--ink);font-weight:700}
+
+.toast{position:fixed;left:50%;top:calc(176px + var(--safeT));transform:translateX(-50%);z-index:50;background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;display:none;max-width:90vw;text-align:center}
+.toast.show{display:block}
+
+/* 지도 핀 */
+.pin{width:22px;height:22px;border-radius:50%;background:var(--teal);border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.4)}
+.pin.apx{background:#8a9a96;border-style:dashed}
+.pin.fav{background:var(--yellow);border-color:var(--ink)}
+.pin.sel{transform:scale(1.35);background:var(--yellow);border-color:var(--ink)}
+.me{width:18px;height:18px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 0 0 8px rgba(43,123,255,.22)}
+.leaflet-control-attribution{font-size:10px}
+
+@media (min-width:900px){
+  .sheet{left:12px;right:auto;width:400px;bottom:12px;top:186px;height:auto!important;border-radius:20px}
+  .size-btn{display:none}
+  .card{left:424px;right:auto;width:420px;margin:0}
+  .locate{bottom:24px!important}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="map" role="application" aria-label="주유소 지도"></div>
+
+<header class="top">
+  <div class="row">
+    <label class="search">
+      <span aria-hidden="true" style="margin-right:8px;color:#8a9a96">⌕</span>
+      <input id="q" type="search" placeholder="주유소 이름·주소 검색" autocomplete="off" enterkeyhint="search">
+    </label>
+    <button class="icon-btn" id="openSettings" aria-label="설정">⚙</button>
+  </div>
+  <div class="chips" id="chips" aria-label="필터"></div>
+  <div class="cb" id="cashback"></div>
+  <div class="progress" id="progress" aria-live="polite">
+    <span id="progressText"></span>
+    <div class="bar"><i id="progressBar"></i></div>
+  </div>
+</header>
+
+<button class="locate" id="locate" aria-label="내 위치로 이동">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg>
+</button>
+
+<section class="sheet" id="sheet">
+  <div class="handle">
+    <span class="grip" aria-hidden="true"></span>
+    <div><b id="count">주유소</b><small id="sortInfo">불러오는 중</small></div>
+    <button class="size-btn" id="sizeBtn">크게 보기</button>
+  </div>
+  <div class="list" id="list"></div>
+</section>
+
+<div class="card" id="card" role="dialog" aria-label="주유소 정보"></div>
+
+<div class="pickbar" id="pickbar"><span id="pickText">지도에서 주유소 위치를 누르세요</span><button id="pickCancel">취소</button></div>
+
+<div class="dim" id="navDim"><div class="dialog" id="navDialog"></div></div>
+<div class="dim" id="setDim"><div class="dialog" id="setDialog"></div></div>
+<div class="toast" id="toast" role="status"></div>
+<input type="file" id="csvFile" accept=".csv,text/csv" hidden>
+<input type="file" id="jsonFile" accept=".json,application/json" hidden>
+
+<!-- ===== 주유소 데이터 (앱 코드와 분리된 칸) =====
+     공공데이터포털 '대전광역시_온통대전 가맹점 정보'에서 업종명이 '주유소'인 곳만 골라, 같은 주소를 하나로 합친 목록.
+     나중에 좌표를 미리 넣은 데이터로 바꿀 때는 이 칸만 교체하면 된다(lat, lng 항목 추가). -->
+<script id="station-data" type="application/json">
+{"source":"공공데이터포털 대전광역시_온통대전 가맹점 정보","baseDate":"2026-11-06","category":"주유소","stations":[
+{"addr":"대전 유성구 유성대로654번길168 (봉명동)","gu":"유성구","names":["진터벌주유소"]},
+{"addr":"대전 동구 계족로249 (소제동)","gu":"동구","names":["일등주유소"]},
+{"addr":"대전 서구 구봉로208 (관저동)","gu":"서구","names":["구봉산셀프주유소","지에스칼텍스(주)구봉산셀프주유소"]},
+{"addr":"대전 대덕구 아리랑로73 (읍내동)","gu":"대덕구","names":["(주) 차세대주유소"]},
+{"addr":"대전 서구 변동로114 (변동)","gu":"서구","names":["현대셀프주유소"]},
+{"addr":"대전 대덕구 동서대로1772 (비래동,대원주유소)","gu":"대덕구","names":["현대오일뱅크(주)직영 대원셀프주","SK네트웍스(주)대원셀프주유"]},
+{"addr":"대전 유성구 유성대로1495 (화암동)","gu":"유성구","names":["북대전주유소"]},
+{"addr":"대전 서구 대덕대로384 (만년동)","gu":"서구","names":["삼정주유소"]},
+{"addr":"대전 동구 동대전로118 (대동)","gu":"동구","names":["동아주유소"]},
+{"addr":"대전 대덕구 대전로1200 (오정동)","gu":"대덕구","names":["삼영주유소"]},
+{"addr":"대전 중구 동서대로1183 (태평동)","gu":"중구","names":["금성주유소"]},
+{"addr":"대전 서구 청사로224 (둔산동)","gu":"서구","names":["지에스칼텍스주식회사우리동네주","지에스칼텍스(주)우리동네주유소"]},
+{"addr":"대전 서구 도솔5길5 (도마동)","gu":"서구","names":["배재주유소"]},
+{"addr":"대전 서구 배재로205 (도마동)","gu":"서구","names":["(주)덕성에너지 대전지점","(주) 뉴월드에너지"]},
+{"addr":"대전 동구 산내로562 (상소동)","gu":"동구","names":["고향주유소"]},
+{"addr":"대전 유성구 북유성대로155, 1층 101호 (지족동)","gu":"유성구","names":["진성주유소","(주)제이에이치대성신연금지점"]},
+{"addr":"대전 동구 중앙로280 (소제동)","gu":"동구","names":["동광장셀프주유소"]},
+{"addr":"대전 중구 대종로122 (호동)","gu":"중구","names":["진성주유소"]},
+{"addr":"대전 중구 보문산로86 (산성동)","gu":"중구","names":["행복가득주유소"]},
+{"addr":"대전 서구 배재로210 (도마동)","gu":"서구","names":["디에스 주유소","배재로주유소(주)"]},
+{"addr":"대전 대덕구 아리랑로70 (읍내동)","gu":"대덕구","names":["은빛주유소","(주)우리상사"]},
+{"addr":"대전 동구 우암로365 (가양동)","gu":"동구","names":["가양셀프주유소","가양주유소"]},
+{"addr":"대전 대덕구 신탄진로383 (와동)","gu":"대덕구","names":["우리원 셀프주유소","에스케이주홍셀프주유소"]},
+{"addr":"대전 서구 유등로659 (탄방동)","gu":"서구","names":["탄방주유소"]},
+{"addr":"대전 동구 대전로287 (대성동)","gu":"동구","names":["대양석유(주)덕성셀프주유소"]},
+{"addr":"대전 서구 계백로1176 (가수원동)","gu":"서구","names":["(주)가수원주유소","(주)가수원하늘셀프주유소"]},
+{"addr":"대전 유성구 유성대로1647, 주유소 (전민동)","gu":"유성구","names":["케이케이(주) 대전중앙주유소"]},
+{"addr":"대전 대덕구 신탄진로519 (상서동)","gu":"대덕구","names":["상서현대셀프","상서주유소"]},
+{"addr":"대전 대덕구 한밭대로1180 (중리동)","gu":"대덕구","names":["(주) 대성바이오","(주)태석","대성주유소","신대성주유소"]},
+{"addr":"대전 중구 대종로103 (옥계동)","gu":"중구","names":["옥계주유소","(주)좋은주유소","옥계셀프주유소"]},
+{"addr":"대전 서구 계룡로344 (갈마동)","gu":"서구","names":["중동주유소"]},
+{"addr":"대전 대덕구 동서대로1811 (송촌동)","gu":"대덕구","names":["대양석유(주)대덕주유소","대덕주유소","(주)도우상사","주식회사 도우상사"]},
+{"addr":"대전 대덕구 신탄진로386 (와동)","gu":"대덕구","names":["(주)에스에이치에너지와동셀프주유소","와동주유소"]},
+{"addr":"대전 유성구 대덕대로938 (화암동)","gu":"유성구","names":["제이에너지(주)대덕밸리주유소"]},
+{"addr":"대전 동구 대전로292 (대성동)","gu":"동구","names":["대성셀프주유소","현대오일뱅크(주)직영산내셀프주유","SK네트웍스(주)산내행복주유소"]},
+{"addr":"대전 동구 동서대로1627 (홍도동,푸른주유소)","gu":"동구","names":["용전셀프주유소","케이앤엘에너지(주)용전셀프주유소"]},
+{"addr":"대전 대덕구 한밭대로1186 (중리동,참기름주유소)","gu":"대덕구","names":["대양석유(주)중리주유소","중리셀프주유소"]},
+{"addr":"대전 대덕구 동서대로1787, 1층 (송촌동)","gu":"대덕구","names":["대전IC주유소 삼승유화(주) 직영1호점","(주)메이저플러스","(주)동서로","(유)대전아이씨주유소"]},
+{"addr":"대전 유성구 현충원로201, 필승주유소 (갑동)","gu":"유성구","names":["필승주유소","계림주유소"]},
+{"addr":"대전 대덕구 오정로53 (오정동)","gu":"대덕구","names":["개나리주유소"]},
+{"addr":"대전 동구 우암로247 (가양동)","gu":"동구","names":["매봉주유소"]},
+{"addr":"대전 중구 문화로35 (산성동)","gu":"중구","names":["거북이주유소"]},
+{"addr":"대전 중구 대종로166 (석교동)","gu":"중구","names":["이화주유소"]},
+{"addr":"대전 서구 동서대로1069 (내동)","gu":"서구","names":["유진주유소"]},
+{"addr":"대전 유성구 원내동388-1","gu":"유성구","names":["창현주유소"]},
+{"addr":"대전 중구 대전천서로757 (중촌동)","gu":"중구","names":["삼육주유소"]},
+{"addr":"대전 유성구 원촌동135,136-2","gu":"유성구","names":["지에스칼텍스(주)직영한빛점"]},
+{"addr":"대전 유성구 계백로87 (송정동)","gu":"유성구","names":["햇빛주유소"]},
+{"addr":"대전 중구 동서대로1293 (오류동)","gu":"중구","names":["(주)오룡상사","주식회사제트에너지동서로점"]},
+{"addr":"대전 유성구 테크노중앙로139 (용산동)","gu":"유성구","names":["동일석유(주)테크노밸리"]},
+{"addr":"대전 대덕구 신탄진로60 (연축동)","gu":"대덕구","names":["동대전주유소"]},
+{"addr":"대전 유성구 현충원로531 (장대동)","gu":"유성구","names":["KH에너지직영하이웨이주유소","KH에너지(주)직영 하이웨이주유소"]},
+{"addr":"대전 대덕구 갑천도시고속도로1084 (신대동)","gu":"대덕구","names":["(주)회덕아이씨주유소충전소","(주)회덕IC주유소","씨앤에스유통(주)회덕아이씨주유소"]},
+{"addr":"대전 중구 대흥로80,(대흥동)","gu":"중구","names":["충남주유소"]},
+{"addr":"대전 동구 은어송로38,(가오동)","gu":"동구","names":["신가오주유소"]},
+{"addr":"대전 서구 도산로216,(변동)","gu":"서구","names":["우리주유소"]},
+{"addr":"대전 대덕구 산업단지로112 (신일동)","gu":"대덕구","names":["신일주유소"]},
+{"addr":"대전 대덕구 신탄진로756번길2 (신탄진동)","gu":"대덕구","names":["대도주유소"]},
+{"addr":"대전 중구 대종로558,(선화동)","gu":"중구","names":["중앙주유소","(주)김여사네 대전지점"]},
+{"addr":"대전 서구 괴정로113 (괴정동)","gu":"서구","names":["괴정주유소"]},
+{"addr":"대전 대덕구 신탄진로584 (상서동)","gu":"대덕구","names":["(주)에스에이치에너지영풍","영풍에너지(주)"]},
+{"addr":"대전 대덕구 산업단지로107 (신일동)","gu":"대덕구","names":["비전운수(주)산업단지주유소"]},
+{"addr":"대전 중구 계룡로756 (오류동)","gu":"중구","names":["SK청정주유소"]},
+{"addr":"대전 서구 계백로1376 (도마동)","gu":"서구","names":["굿모닝주유소"]},
+{"addr":"대전 대덕구 신탄진로533 (상서동)","gu":"대덕구","names":["순우리주유소"]},
+{"addr":"대전 유성구 학하서로111(덕명동)","gu":"유성구","names":["한밭대앞Self주유소"]},
+{"addr":"대전 서구 계룡로202 (월평동)","gu":"서구","names":["(주)동건에너지","현대오일뱅크(주)직영 만년교셀프","SK네트웍스(주)만년교주유소","SK네트웍스(주)"]},
+{"addr":"대전 중구 보문로301 (선화동)","gu":"중구","names":["(주)메이저플러스 명품주유소"]},
+{"addr":"대전 중구 보문산로353 (문화동)","gu":"중구","names":["도서관셀프주유소"]},
+{"addr":"대전 유성구 계백로324 (방동)","gu":"유성구","names":["방동제일주유소"]},
+{"addr":"대전 동구 동서대로1664 (성남동)","gu":"동구","names":["재하주유소"]},
+{"addr":"대전 유성구 도안대로583 (봉명동)","gu":"유성구","names":["지에스칼텍스(주)유성온천주유소"]},
+{"addr":"대전 유성구 엑스포로277, (136-2), (원촌동)","gu":"유성구","names":["지에스칼텍스(주)한빛주유소"]},
+{"addr":"대전 유성구 유성대로654번길1 (구암동)","gu":"유성구","names":["우진주유소"]},
+{"addr":"대전 동구 우암로316 (가양동)","gu":"동구","names":["대전알찬주유소"]},
+{"addr":"대전 대덕구 덕암로203번길19 (덕암동)","gu":"대덕구","names":["제일석유"]},
+{"addr":"대전 대덕구 한밭대로1036 (오정동)","gu":"대덕구","names":["한솔주유소"]},
+{"addr":"대전 중구 보문로117 (대사동)","gu":"중구","names":["두바이주유소 도안씨티(주)","리치주유소"]},
+{"addr":"대전 동구 동대전로320 (가양동)","gu":"동구","names":["성한주유소"]},
+{"addr":"대전 유성구 현충원로177 (갑동)","gu":"유성구","names":["계룡주유소"]},
+{"addr":"대전 유성구 유성대로654번길32 (구암동)","gu":"유성구","names":["(주)구암상사주유소"]},
+{"addr":"대전 서구 내동218-2 .4","gu":"서구","names":["GS칼텍스(주)직영내동한빛점"]},
+{"addr":"대전 유성구 월드컵대로289번길42 (구암동)","gu":"유성구","names":["빙그레에너지"]},
+{"addr":"대전 대덕구 아리랑로135 (읍내동)","gu":"대덕구","names":["당산주유소"]},
+{"addr":"대전 유성구 엑스포로293 (원촌동)","gu":"유성구","names":["(주)대연에너지강변주유소","선인에너지(주) 강변주유소"]},
+{"addr":"대전 서구 대덕대로24 (내동,,4)","gu":"서구","names":["지에스칼텍스(주)내동주유소"]},
+{"addr":"대전 서구 계백로1290 (정림동)","gu":"서구","names":["(주)대림주유소"]},
+{"addr":"대전 대덕구 신탄진로665 (평촌동)","gu":"대덕구","names":["신탄진IC주유소"]},
+{"addr":"대전 서구 계백로1259 (정림동)","gu":"서구","names":["씨앤에스유통 ㈜호수공원주유소"]},
+{"addr":"대전 서구 문정로3 (둔산동)","gu":"서구","names":["극동유화(주)한밭주유소"]},
+{"addr":"대전 대덕구 한밭대로1007 (오정동,,럭키주유소)","gu":"대덕구","names":["현대오일뱅크(주)직영 럭키셀프주","SK네트웍스(주)럭키"]},
+{"addr":"대전 유성구 북유성대로288, 세종주유소 (하기동)","gu":"유성구","names":["현대오일뱅크(주)직영세종관문셀프","SK네트웍스(주)세종주유소"]},
+{"addr":"대전 중구 동서대로1434, 중촌주유소 (선화동)","gu":"중구","names":["현대오일뱅크(주)직영중촌셀프주유","SK네트웍스(주)중촌"]},
+{"addr":"대전 유성구 엑스포로222, 스마트주유소 (원촌동)","gu":"유성구","names":["현대오일뱅크(주)직영 스마트셀프","SK네트웍스(주)SK스마트주"]},
+{"addr":"대전 대덕구 대덕대로1412 (신일동,4공단주유소)","gu":"대덕구","names":["현대오일뱅크(주)직영 4공단주유소","SK네트웍스(주)대전4공단"]},
+{"addr":"대전 유성구 노은동로79 (노은동,,노은주유소)","gu":"유성구","names":["현대오일뱅크(주)직영 노은주유소","SK네트웍스(주)노은"]},
+{"addr":"대전 서구 대덕대로188 (둔산동,,대전청사주유소)","gu":"서구","names":["현대오일뱅크 (주)직영 대전청사셀","SK네트웍스(주)대전청사"]},
+{"addr":"대전 대덕구 신탄진로470, 대덕주유소 (상서동)","gu":"대덕구","names":["현대오일뱅크(주)직영 대덕주유소","SK네트웍스(주)동남주유소","대덕주유소"]},
+{"addr":"대전 동구 옥천로355-3 (삼정동,동원주유소)","gu":"동구","names":["현대오일뱅크(주)직영 동원주유소"]},
+{"addr":"대전 대덕구 대전로1312 (읍내동)","gu":"대덕구","names":["(주)남강OK주유소","SK네트웍스(주)대전OKSK"]},
+{"addr":"대전 중구 동서대로1459 (중촌동)","gu":"중구","names":["태성주유소"]},
+{"addr":"대전 유성구 유성대로142 (교촌동)","gu":"유성구","names":["SK에너지(주) 교촌주유소"]},
+{"addr":"대전 유성구 대덕대로542 (도룡동)","gu":"유성구","names":["SK에너지(주) 엑스포주유소","대양석유(주)엑스포주유소","SK네트웍스(주)엑스포주유소"]},
+{"addr":"대전 대덕구 신탄진로764 (신탄진동)","gu":"대덕구","names":["성찬셀프주유소"]},
+{"addr":"대전 유성구 한밭대로305 (장대동)","gu":"유성구","names":["한밭대로주유소"]},
+{"addr":"대전 서구 도산로123 (도마동)","gu":"서구","names":["도마진실주유소"]},
+{"addr":"대전 서구 동서대로1120 (변동)","gu":"서구","names":["우리하나에너지(주)우리셀프주유소"]},
+{"addr":"대전 대덕구 신탄진로1 (읍내동)","gu":"대덕구","names":["씨제이대한통운(주)대전주유"]},
+{"addr":"대전 동구 한밭대로1315 (용전동)","gu":"동구","names":["호원주유소"]},
+{"addr":"대전 동구 계족로305 (성남동)","gu":"동구","names":["㈜인선 괴정 셀프주유소"]},
+{"addr":"대전 유성구 가정로27 (신성동)","gu":"유성구","names":["SK네트웍스(주)첨단주유소","첨단셀프주유소"]},
+{"addr":"대전 동구 삼정동95","gu":"동구","names":["SK네트웍스(주)동원주유소"]},
+{"addr":"대전 서구 혜천로28 (정림동)","gu":"서구","names":["(주)혜천셀프주유소"]},
+{"addr":"대전 서구 문정로12 (탄방동)","gu":"서구","names":["중도석유(주)월드컵주유소"]},
+{"addr":"대전 대덕구 신탄진로536 (상서동)","gu":"대덕구","names":["금강주유소"]},
+{"addr":"대전 대덕구 송촌동297-11","gu":"대덕구","names":["엘지칼텍스주톨게이트주유소"]},
+{"addr":"대전 유성구 자운로157번길122 (신봉동)","gu":"유성구","names":["SK자운셀프주유소"]},
+{"addr":"대전 대덕구 동서대로1762 (비래동)","gu":"대덕구","names":["GS칼텍스(주)직영톨게이트점","지에스칼텍스(주)톨게이트주유소"]},
+{"addr":"대전 유성구 대학로85 (궁동)","gu":"유성구","names":["GS칼텍스(주)직영 충대앞","지에스칼텍스(주)충대앞주유소","한라석유(주)충대앞주유소"]},
+{"addr":"대전 유성구 덕명동85","gu":"유성구","names":["지에스칼텍스(주)덕명점"]},
+{"addr":"대전 유성구 북유성대로408 (외삼동)","gu":"유성구","names":["지에스칼텍스(주)북유성IC주유소","GS칼텍스(주)노은톨게이트점"]},
+{"addr":"대전 중구 중앙로64 (대흥동)","gu":"중구","names":["SK네트웍스(주)대전흥국","(주)남강 중앙로셀프주유소","현대오일뱅크(주)직영중앙로셀프주","중앙로셀프주유소"]},
+{"addr":"대전 대덕구 신탄진로681번길22 (덕암동)","gu":"대덕구","names":["SK네트웍스(주)호성주유소","대림석유(주)신탄진주유소"]},
+{"addr":"대전 중구 대둔산로359, 1층 (사정동)","gu":"중구","names":["(주)이선","오월드주유소"]},
+{"addr":"대전 서구 둔산로139 (둔산동)","gu":"서구","names":["케이에이치(KH)에너지(주)직영 둔산주유소","KH에너지(주)직영 둔산주유소","SK에너지(주)SK둔산"]},
+{"addr":"대전 대덕구 아리랑로55 (읍내동)","gu":"대덕구","names":["원촌주유소"]},
+{"addr":"대전 유성구 대덕대로1131 (송강동)","gu":"유성구","names":["현대오일뱅크(주)송강주유소"]},
+{"addr":"대전 중구 충무로141 (부사동)","gu":"중구","names":["현대정유(주)충무주유소"]},
+{"addr":"대전 서구 계백로1371 (도마동)","gu":"서구","names":["중도석유도마동주유소"]},
+{"addr":"대전 유성구 대덕대로539 (가정동)","gu":"유성구","names":["지에스칼텍스(주)GS사이언스주유소","사이언스에너지"]},
+{"addr":"대전 대덕구 문평동로2 (문평동)","gu":"대덕구","names":["현대오일뱅크 (주)직영 대덕산단주유소"]},
+{"addr":"대전 중구 문화로97 (유천동)","gu":"중구","names":["동건셀프주유소","동성주유소"]},
+{"addr":"대전 동구 홍도로8-16 (홍도동)","gu":"동구","names":["SK네트웍스(주)셀프스토리"]},
+{"addr":"대전 중구 대둔산로150 (안영동)","gu":"중구","names":["우리셋셀프주유소"]},
+{"addr":"대전 서구 세점길7 (흑석동)","gu":"서구","names":["기성농업협동조합(주유소)"]},
+{"addr":"대전 동구 계족로436 (용전동)","gu":"동구","names":["동일석유 (주) 대전주유소","동일석유(주)대전주유소","대전셀프(self)주유소"]},
+{"addr":"대전 대덕구 산업단지로27 (상서동)","gu":"대덕구","names":["신탄진(상)휴게소 주유소 재향군인회"]},
+{"addr":"대전 동구 동서대로1494 (삼성동)","gu":"동구","names":["지에스칼텍스(주)현암주유소"]},
+{"addr":"대전 대덕구 한밭대로1145 (중리동)","gu":"대덕구","names":["(주)에스엠넷 대전이데아주유소"]},
+{"addr":"대전 유성구 현충원로489 (장대동)","gu":"유성구","names":["위성주유소"]},
+{"addr":"대전 서구 도산로446 (용문동)","gu":"서구","names":["코끼리셀프주유소"]},
+{"addr":"대전 동구 계족로326 (성남동)","gu":"동구","names":["아원주유소","(주)에스디에이오일"]},
+{"addr":"대전 대덕구 덕암로219 (덕암동)","gu":"대덕구","names":["대성주유소","덕암셀프주유소"]},
+{"addr":"대전 서구 계백로1327 (정림동)","gu":"서구","names":["남선석유(주)계백셀프주유소"]},
+{"addr":"대전 서구 월평북로84 (월평동)","gu":"서구","names":["중도석유(주)대덕주유소"]},
+{"addr":"대전 대덕구 대전로1144 (오정동)","gu":"대덕구","names":["중도석유(주)오정동주유소"]},
+{"addr":"대전 유성구 구암동505-1","gu":"유성구","names":["SK네트웍스(주)SK온천"]},
+{"addr":"대전 유성구 현충원로545 (장대동)","gu":"유성구","names":["유성IC (메가허브점)"]},
+{"addr":"대전 대덕구 오정로123 (오정동)","gu":"대덕구","names":["오정동SM셀프주유소"]},
+{"addr":"대전 서구 도산로213 (변동,현대오일뱅크)","gu":"서구","names":["(유)용명에너지 신대전셀프주유소","현대오일뱅크(주)직영신대전"]},
+{"addr":"대전 유성구 유성대로26-37 (원내동)","gu":"유성구","names":["케이피에스 서대전아이씨 롯데마트 주유소","남선석유(주)롯데마트 서대전점주유소"]},
+{"addr":"대전 동구 옥천로81, 옥천로77 (판암동,청성조경)","gu":"동구","names":["판암하늘셀프주유소"]},
+{"addr":"대전 동구 한밭대로1258 (용전동)","gu":"동구","names":["케이에이치(KH)에너지(주)직영태양주유소"]},
+{"addr":"대전 유성구 북유성대로51 (노은동)","gu":"유성구","names":["GS칼텍스(주)직영정다운점","지에스칼텍스(주)정다운주유소"]},
+{"addr":"대전 유성구 대덕대로887, 행복가득셀프주유소 (화암동)","gu":"유성구","names":["(주)행복가득셀프"]},
+{"addr":"대전 중구 안영동673-1번지 673-2","gu":"중구","names":["하나로주유소"]},
+{"addr":"대전 서구 동서대로1081 (내동)","gu":"서구","names":["황금주유소","대양석유(주)내동주유소"]},
+{"addr":"대전 대덕구 대전로1390 (읍내동)","gu":"대덕구","names":["라자로주유소"]},
+{"addr":"대전 서구 신갈마로130 (갈마동)","gu":"서구","names":["갈마주유소"]},
+{"addr":"대전 동구 계족로513 (용전동)","gu":"동구","names":["유원주유소"]},
+{"addr":"대전 중구 대둔산로270 (사정동)","gu":"중구","names":["동물원주유소"]},
+{"addr":"대전 중구 보문산로307 (문화동)","gu":"중구","names":["소망주유소"]},
+{"addr":"대전 유성구 유성대로845 (궁동)","gu":"유성구","names":["GS칼텍스(주)직영21세기점","지에스칼텍스(주)21세기주유소"]},
+{"addr":"대전 유성구 계백로476 (방동)","gu":"유성구","names":["(주)서대전 IC self 주유소"]},
+{"addr":"대전 대덕구 대덕대로1527번길374, 1층 (신탄진동)","gu":"대덕구","names":["하이오일(주)신탄진알뜰주유소"]},
+{"addr":"대전 유성구 한밭대로295 (장대동)","gu":"유성구","names":["(주)유성하나로주유소"]},
+{"addr":"대전 유성구 유성대로40 (원내동)","gu":"유성구","names":["서남부주유소"]},
+{"addr":"대전 대덕구 신탄진로222 (와동)","gu":"대덕구","names":["으뜸회덕주유소"]},
+{"addr":"대전 동구 대전로269 (대성동)","gu":"동구","names":["산내제일주유소"]},
+{"addr":"대전 동구 계족로501 (용전동)","gu":"동구","names":["참좋은주유소"]},
+{"addr":"대전 중구 대종로44 (옥계동)","gu":"중구","names":["천지인주유소"]},
+{"addr":"대전 동구 대전로1, 1층 (구도동,남대전 종합물류단지F1블럭)","gu":"동구","names":["내트럭(주)남대전사업소"]},
+{"addr":"대전 대덕구 신탄진로163 (신대동)","gu":"대덕구","names":["소태산주유소"]},
+{"addr":"대전 대덕구 덕암로164 (평촌동)","gu":"대덕구","names":["신탄진농협 주유소"]},
+{"addr":"대전 동구 계족로140번길73 (용운동)","gu":"동구","names":["에스케이(SK)대동주유소"]},
+{"addr":"대전 유성구 유성대로1127,(하기동)","gu":"유성구","names":["(주)하나주유소"]},
+{"addr":"대전 대덕구 신탄진로792 (신탄진동)","gu":"대덕구","names":["대전북부새마을금고주유소"]},
+{"addr":"대전 동구 백룡로77 (용운동)","gu":"동구","names":["(주)용운주유소"]},
+{"addr":"대전 유성구 계백로899,(원내동)","gu":"유성구","names":["SK네트웍스(주) 진잠주유소","현대오일뱅크(주)직영진잠셀프주유"]},
+{"addr":"대전 유성구 계백로212 (방동)","gu":"유성구","names":["(주)제트에너지서대전주유소"]},
+{"addr":"대전 대덕구 한밭대로1014 (오정동)","gu":"대덕구","names":["주식회사연정(농수산주유소)"]},
+{"addr":"대전 중구 대둔산로199번길43 (안영동)","gu":"중구","names":["㈜농협유통 하나로주유소"]},
+{"addr":"대전 유성구 아리랑로12 (원촌동)","gu":"유성구","names":["대성주유소"]},
+{"addr":"대전 대덕구 대덕대로1494,(목상동)","gu":"대덕구","names":["(주)에스에이치에너지세종주"]},
+{"addr":"대전 중구 대둔산로241 (안영동)","gu":"중구","names":["안영셀프주유소"]},
+{"addr":"대전 대덕구 신탄진로636,(평촌동)","gu":"대덕구","names":["일등주유소"]},
+{"addr":"대전 유성구 엑스포로259, 1층 (원촌동,레인보우주유소 유성점)","gu":"유성구","names":["구도일태전주유소"]},
+{"addr":"대전 유성구 현충원로213,(갑동)","gu":"유성구","names":["(주)퍼스트오일(현대)"]},
+{"addr":"대전 대덕구 한밭대로1020 (오정동)","gu":"대덕구","names":["주식회사연정에스에스주유소"]},
+{"addr":"대전 중구 계백로1555 (유천동)","gu":"중구","names":["서대전농협주유소"]},
+{"addr":"대전 유성구 대덕대로934,(화암동)","gu":"유성구","names":["(주)황제주유소"]},
+{"addr":"대전 중구 대둔산로188,(안영동)","gu":"중구","names":["안영ic주유소"]},
+{"addr":"대전 대덕구 아리랑로55번길189 (신대동)","gu":"대덕구","names":["(주)갑천에너지갑천주유소"]},
+{"addr":"대전 유성구 현충원로342 (구암동)","gu":"유성구","names":["(주)상익유성주유소"]},
+{"addr":"대전 대덕구 대전로1285,GS칼텍스주유소(대화동)","gu":"대덕구","names":["공단주유소"]},
+{"addr":"대전 대덕구 신탄진로83 (연축동)","gu":"대덕구","names":["(주)선인에너지쌍용주유소"]},
+{"addr":"대전 유성구 대덕대로804 (화암동)","gu":"유성구","names":["화암동셀프주유소"]},
+{"addr":"대전 유성구 계백로975 (원내동)","gu":"유성구","names":["관저주유소"]},
+{"addr":"대전 중구 대종로207 (석교동)","gu":"중구","names":["(주)석교주유소"]},
+{"addr":"대전 대덕구 동서대로1750 (비래동)","gu":"대덕구","names":["제일주유소"]},
+{"addr":"대전 유성구 유성대로768 (장대동)","gu":"유성구","names":["(주)선일장대주유소"]},
+{"addr":"대전 대덕구 신탄진로559 (상서동)","gu":"대덕구","names":["용은주유소"]},
+{"addr":"대전 유성구 가정북로163 (신성동)","gu":"유성구","names":["신성주유소"]},
+{"addr":"대전 대덕구 대덕대로1500 (목상동)","gu":"대덕구","names":["(주)학하 목상셀프주유소"]},
+{"addr":"대전 동구 대전로908 (삼성동)","gu":"동구","names":["(주)학하삼성셀프주유소"]},
+{"addr":"대전 중구 계룡로778 (오류동)","gu":"중구","names":["(주)에너비즈삼성주유소"]},
+{"addr":"대전 유성구 금남구즉로1355 (봉산동)","gu":"유성구","names":["대광주유소"]},
+{"addr":"대전 서구 도안동로277 (도안동)","gu":"서구","names":["씨앤에스유통(주)구도일주유소 도"]},
+{"addr":"대전 유성구 전민동571번지","gu":"유성구","names":["SK에너지(주)SK대전선경"]},
+{"addr":"대전 대덕구 동서대로1756 (비래동)","gu":"대덕구","names":["맘모스주유소"]},
+{"addr":"대전 유성구 학하로189 (복용동)","gu":"유성구","names":["(주)학하 학하셀프주유소"]},
+{"addr":"대전 서구 배재로218 (도마동)","gu":"서구","names":["(주)에너비즈 명품주유소"]},
+{"addr":"대전 서구 유등로667 (탄방동)","gu":"서구","names":["(주)에너비즈둔산주유소"]},
+{"addr":"대전 유성구 유성대로752번길2 (장대동)","gu":"유성구","names":["(주)에스엘 성림주유소"]},
+{"addr":"대전 서구 도산로475 (탄방동)","gu":"서구","names":["주홍셀프"]},
+{"addr":"대전 유성구 현충원로283, 1층 (덕명동,GS칼텍스)","gu":"유성구","names":["지에스칼텍스(주)덕명주유소"]},
+{"addr":"대전 대덕구 신탄진로622 (상서동)","gu":"대덕구","names":["구도일주유소 스마일"]},
+{"addr":"대전 동구 대전로541 (천동)","gu":"동구","names":["(주)하늘셀프주유소"]},
+{"addr":"대전 서구 동서대로953 (내동)","gu":"서구","names":["그린주유소(주)"]},
+{"addr":"대전 유성구 장대동38-1","gu":"유성구","names":["한밭대로주유소"]},
+{"addr":"대전 대덕구 아리랑로152 (읍내동)","gu":"대덕구","names":["장터주유소"]},
+{"addr":"대전 동구 대전로264 (대성동)","gu":"동구","names":["태암주유소","(주)더유에너지"]},
+{"addr":"대전 중구 우암로4 (선화동)","gu":"중구","names":["GS칼텍스(주)직영대양점","지에스칼텍스(주)대양주유소"]},
+{"addr":"대전 중구 동서대로1385 (목동)","gu":"중구","names":["오광인쇄(주)"]},
+{"addr":"대전 대덕구 대전로1393 (읍내동)","gu":"대덕구","names":["충청주유소"]},
+{"addr":"대전 대덕구 오정로65 (오정동)","gu":"대덕구","names":["한라석유(주)"]},
+{"addr":"대전 서구 동서대로1068 (변동)","gu":"서구","names":["백산주유소"]},
+{"addr":"대전 동구 새울로22 (판암동)","gu":"동구","names":["창대석유"]},
+{"addr":"대전 서구 정림동293-4,5","gu":"서구","names":["지에스칼텍스주식회사 정림점"]},
+{"addr":"대전 유성구 계백로139 (방동)","gu":"유성구","names":["(주)방동주유소"]},
+{"addr":"대전 동구 계족로126 (대동)","gu":"동구","names":["(주)대동현대셀프","(주)한마음석유대신주유소"]},
+{"addr":"대전 동구 동대전로253 (가양동)","gu":"동구","names":["(주)한양페트로","(주)신영에너지"]},
+{"addr":"대전 동구 새울로38 (용운동)","gu":"동구","names":["신고개주유소"]},
+{"addr":"대전 유성구 유성대로614 (구암동)","gu":"유성구","names":["하은주유소"]},
+{"addr":"대전 대덕구 아리랑로107 (읍내동)","gu":"대덕구","names":["씨앤에스유통(주)송월주유소"]},
+{"addr":"대전 동구 삼정로418(삼정동)","gu":"동구","names":["우정주유소"]},
+{"addr":"대전 서구 계백로1271 (정림동,,5)","gu":"서구","names":["지에스칼텍스(주)정림주유소"]}]}
+</script>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+{
+/* =========================================================
+   1. 설정: 지도 타일과 주소→좌표 변환은 여기 한 곳에서만 바꾼다
+   ========================================================= */
+const CONFIG = {
+  center: [36.3504, 127.3845], zoom: 12,
+  bounds: { south: 36.18, west: 127.24, north: 36.50, east: 127.56 },
+  tiles: {
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 기여자',
+    maxZoom: 19
+  },
+  geocodeDelayMs: 1100,  // Nominatim 이용 규칙: 1초에 1번 이하
+  // 캐시백 안내: 정책이 바뀌면 여기만 고치면 된다
+  cashback: {
+    title: '12월 캐시백 13%',
+    detail: '복지대상자 16% · 충전 한도 월 70만원(최대 9만1천원 적립)',
+    source: '대전시 발표, 헤럴드경제 2026.12.3 보도',
+    checkedAt: '2026-12-11'
+  }
+};
+
+const Geocoder = {
+  async search(q) {
+    const b = CONFIG.bounds;
+    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=kr&accept-language=ko&bounded=1'
+      + '&viewbox=' + [b.west, b.north, b.east, b.south].join(',') + '&q=' + encodeURIComponent(q);
+    const r = await fetch(url, { headers: { 'Accept': 'application/json' } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    return j[0] ? { lat: +j[0].lat, lng: +j[0].lon } : null;
+  },
+  // 주소 하나를 좌표로: 도로명 주소 → 주유소 이름 → 동 이름(대략 위치) 순서로 시도
+  queries(st) {
+    const p = parseAddr(st.addr);
+    const qs = [];
+    if (p.road) qs.push({ q: `${p.road} ${p.num}, ${st.gu}, 대전광역시`, apx: false });
+    const gasName = st.names.find(n => /주유소/.test(n));
+    if (gasName) qs.push({ q: cleanName(gasName) + ' 대전', apx: false });
+    if (p.dong) qs.push({ q: `${p.dong}, ${st.gu}, 대전광역시`, apx: true });
+    return qs;
+  }
+};
+
+/* =========================================================
+   2. 저장소: 좌표·즐겨찾기·설정을 브라우저에 저장 (구조가 바뀌면 migrate에서 변환)
+   ========================================================= */
+const STORE_KEY = 'ontong-gasmap';
+const STORE_VERSION = 1;
+function blankStore() { return { version: STORE_VERSION, coords: {}, favs: [], nav: '', dataset: null }; }
+function migrate(s) {
+  if (!s || typeof s !== 'object') return blankStore();
+  // 앞으로 버전이 올라가면 여기서 옛 구조를 새 구조로 바꿔 준다
+  const base = blankStore();
+  return { ...base, ...s, version: STORE_VERSION, coords: s.coords || {}, favs: Array.isArray(s.favs) ? s.favs : [] };
+}
+let store;
+try { store = migrate(JSON.parse(localStorage.getItem(STORE_KEY))); } catch (e) { store = blankStore(); }
+function save() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); }
+  catch (e) { toast('브라우저 저장 공간에 저장하지 못했어요'); }
+}
+
+/* =========================================================
+   3. 데이터 준비
+   ========================================================= */
+const GUS = ['동구', '중구', '서구', '유성구', '대덕구'];
+function norm(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
+function addrKey(a) { return norm(a).replace(/\s*\(.*\)$/, '').split(',')[0].trim(); }
+function hashId(s) { let h = 2166136261; for (const c of s) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return 's' + (h >>> 0).toString(36); }
+function parseAddr(a) {
+  const k = addrKey(a);
+  const m = k.match(/^대전(?:광역시)?\s+\S+구\s+(.+?)\s*(\d+(?:-\d+)?)$/);
+  const d = norm(a).match(/\(([^,)]*?(?:동|가)\d*)\s*[,)]/);
+  const road = m ? m[1].replace(/\s+/g, '') : '';
+  // 지번 주소(예: 원내동388-1)는 동 이름을 주소 본문에서 가져온다
+  const dong = d ? d[1] : (/(동|가)\d*$/.test(road) ? road : '');
+  return { road, num: m ? m[2] : '', dong };
+}
+function cleanName(n) { return norm(n).replace(/\(주\)|㈜|주식회사|\(유\)|유한회사/g, '').replace(/\s+/g, ' ').trim(); }
+// 화면에 보일 이름: 정유사 이름·'직영' 같은 앞머리를 빼서 짧게 (원래 상호는 카드에 그대로 보여 줌)
+function shortName(n) {
+  const c = cleanName(n).replace(/^(지에스칼텍스|GS칼텍스|에스케이에너지|SK에너지|에쓰오일|S-OIL|에스오일|현대오일뱅크|HD현대오일뱅크|극동유화)\s*/i, '').replace(/^직영\s*/, '').trim();
+  return c.length >= 3 ? c : cleanName(n);
+}
+function displayName(names) {
+  const withGas = names.filter(n => /주유소|셀프/.test(n));
+  const pick = (withGas.length ? withGas : names).slice().sort((a, b) => cleanName(a).length - cleanName(b).length)[0];
+  return shortName(pick) || names[0];
+}
+function buildStations(raw) {
+  return raw.map(r => ({
+    id: hashId(addrKey(r.addr)), addr: norm(r.addr), gu: r.gu, names: r.names,
+    name: displayName(r.names), lat: r.lat, lng: r.lng
+  }));
+}
+const BUILTIN = JSON.parse(document.getElementById('station-data').textContent);
+let DATA_INFO, STATIONS;
+function loadDataset() {
+  const ds = store.dataset || BUILTIN;
+  DATA_INFO = { source: ds.source, baseDate: ds.baseDate, category: ds.category, fromUser: !!store.dataset };
+  STATIONS = buildStations(ds.stations);
+  // 데이터에 좌표가 미리 들어 있으면 그것을 쓴다(출시 버전 대비)
+  for (const s of STATIONS) if (s.lat && s.lng && !store.coords[s.id]) store.coords[s.id] = { lat: s.lat, lng: s.lng, src: 'data' };
+}
+loadDataset();
+
+/* CSV 읽기: UTF-8(또는 BOM)부터 시도하고, 깨지면 EUC-KR로 다시 읽는다 */
+function decodeCsv(buf) {
+  let t = new TextDecoder('utf-8').decode(buf);
+  if (t.includes('�') || !/가맹점명/.test(t.slice(0, 300))) {
+    try { t = new TextDecoder('euc-kr').decode(buf); } catch (e) {}
+  }
+  return t.replace(/^﻿/, '');
+}
+function parseCsv(text) {
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; }
+      else f += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(f); rows.push(row); row = []; f = '';
+    } else f += c;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows;
+}
+function csvToDataset(text, fileName) {
+  const rows = parseCsv(text);
+  const h = rows[0].map(norm);
+  const iN = h.indexOf('가맹점명'), iA = h.indexOf('주소'), iC = h.indexOf('업종명');
+  if (iN < 0 || iA < 0 || iC < 0) throw new Error('가맹점명·주소·업종명 칸이 있는 CSV가 아니에요');
+  const map = new Map();
+  for (const r of rows.slice(1)) {
+    if (norm(r[iC]) !== '주유소') continue;
+    const addr = norm(r[iA]); const k = addrKey(addr); if (!k) continue;
+    if (!map.has(k)) {
+      const g = addr.match(/^대전(?:광역시)?\s+(\S+구)/);
+      map.set(k, { addr, gu: g ? g[1] : '', names: [] });
+    }
+    const n = norm(r[iN]); const e = map.get(k);
+    if (n && !e.names.includes(n)) e.names.push(n);
+  }
+  const d = (fileName || '').match(/(20\d{2})(\d{2})(\d{2})/);
+  return { source: BUILTIN.source, baseDate: d ? `${d[1]}-${d[2]}-${d[3]}` : '불러온 파일', category: '주유소', stations: [...map.values()] };
+}
+
+/* =========================================================
+   4. 화면 상태
+   ========================================================= */
+const state = { q: '', gu: '', radius: 0, favOnly: false, me: null, sel: null, picking: null };
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let toastTimer;
+function toast(msg, ms) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms || 2600); }
+function coordOf(s) { return store.coords[s.id] && store.coords[s.id].lat ? store.coords[s.id] : null; }
+function distKm(a, b) {
+  const R = 6371, toR = x => x * Math.PI / 180;
+  const dLa = toR(b.lat - a.lat), dLo = toR(b.lng - a.lng);
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(toR(a.lat)) * Math.cos(toR(b.lat)) * Math.sin(dLo / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function fmtDist(km) { return km == null ? '' : km < 1 ? Math.round(km * 1000) + 'm' : km.toFixed(1) + 'km'; }
+function stDist(s) { const c = coordOf(s); return state.me && c ? distKm(state.me, c) : null; }
+const isFav = id => store.favs.includes(id);
+
+/* =========================================================
+   5. 지도
+   ========================================================= */
+const hasLeaflet = typeof L !== 'undefined';
+let map, markerLayer, meMarker, markers = new Map();
+if (hasLeaflet) {
+  map = L.map('map', { zoomControl: false, attributionControl: true }).setView(CONFIG.center, CONFIG.zoom);
+  L.tileLayer(CONFIG.tiles.url, { maxZoom: CONFIG.tiles.maxZoom, attribution: CONFIG.tiles.attribution }).addTo(map);
+  markerLayer = L.layerGroup().addTo(map);
+  map.on('click', e => {
+    if (state.picking) { setManual(state.picking, e.latlng); return; }
+    closeCard();
+  });
+} else {
+  $('map').innerHTML = '<p style="padding:180px 20px;text-align:center;color:#5b6b67">지도를 불러오지 못했어요. 인터넷 연결을 확인해 주세요. 아래 목록은 그대로 쓸 수 있어요.</p>';
+}
+function pinIcon(s) {
+  const c = store.coords[s.id];
+  const cls = ['pin'];
+  if (c && c.apx) cls.push('apx');
+  if (isFav(s.id)) cls.push('fav');
+  if (state.sel === s.id) cls.push('sel');
+  return L.divIcon({ className: '', html: `<div class="${cls.join(' ')}"></div>`, iconSize: [22, 22], iconAnchor: [11, 11] });
+}
+
+/* =========================================================
+   6. 필터와 목록
+   ========================================================= */
+function filtered() {
+  const q = state.q.toLowerCase().replace(/\s+/g, '');
+  return STATIONS.filter(s => {
+    if (state.gu && s.gu !== state.gu) return false;
+    if (state.favOnly && !isFav(s.id)) return false;
+    if (q && !(s.names.join(' ') + s.addr + s.name).toLowerCase().replace(/\s+/g, '').includes(q)) return false;
+    if (state.radius) { const d = stDist(s); if (d == null || d > state.radius) return false; }
+    return true;
+  });
+}
+function renderChips() {
+  const r = [['', '전체 반경'], [1, '1km'], [3, '3km'], [5, '5km']];
+  let h = r.map(([v, t]) => `<button class="chip${state.radius === v || (!v && !state.radius) ? ' on' : ''}" data-radius="${v}">${t}</button>`).join('');
+  h += '<span class="sep"></span>';
+  h += `<button class="chip${!state.gu ? ' on' : ''}" data-gu="">대전 전체</button>`;
+  h += GUS.map(g => `<button class="chip${state.gu === g ? ' on' : ''}" data-gu="${g}">${g}</button>`).join('');
+  h += '<span class="sep"></span>';
+  h += `<button class="chip fav${state.favOnly ? ' on' : ''}" data-fav="1">★ 즐겨찾기</button>`;
+  $('chips').innerHTML = h;
+}
+function render() {
+  const list = filtered();
+  const withD = list.map(s => ({ s, d: stDist(s) }));
+  if (state.me) withD.sort((a, b) => (a.d ?? 1e9) - (b.d ?? 1e9));
+  else withD.sort((a, b) => a.s.name.localeCompare(b.s.name, 'ko'));
+  $('count').textContent = `주유소 ${list.length}곳`;
+  $('sortInfo').textContent = state.me ? '가까운 순' : (state.radius ? '반경 필터는 내 위치가 필요해요' : '이름 순 · 내 위치를 켜면 가까운 순');
+  $('list').innerHTML = withD.length ? withD.map(({ s, d }) => {
+    const c = store.coords[s.id];
+    const tag = !c || !c.lat ? (c && c.src === 'fail' ? '<span class="tag warn">위치 미지정</span>' : '<span class="tag apx">위치 찾는 중</span>') : (c.apx ? '<span class="tag apx">대략 위치</span>' : '');
+    return `<button class="item" data-id="${s.id}"><span class="txt"><span class="nm">${isFav(s.id) ? '<span class="star">★</span> ' : ''}${esc(s.name)}</span>${tag}<div class="ad">${esc(s.addr)}</div></span><span class="dist">${fmtDist(d)}</span></button>`;
+  }).join('') : `<div class="empty">조건에 맞는 주유소가 없어요.${state.radius && !state.me ? '<br>반경으로 찾으려면 아래 오른쪽 내 위치 버튼을 눌러 주세요.' : ''}</div>`;
+  if (hasLeaflet) {
+    markerLayer.clearLayers(); markers.clear();
+    for (const { s } of withD) {
+      const c = coordOf(s); if (!c) continue;
+      const m = L.marker([c.lat, c.lng], { icon: pinIcon(s), title: s.name, keyboard: false }).on('click', ev => { L.DomEvent.stopPropagation(ev); openCard(s.id, false); });
+      markers.set(s.id, m); m.addTo(markerLayer);
+    }
+  }
+}
+
+/* =========================================================
+   7. 주유소 카드
+   ========================================================= */
+function openCard(id, fly) {
+  const s = STATIONS.find(x => x.id === id); if (!s) return;
+  state.sel = id; render();
+  const c = store.coords[s.id]; const d = stDist(s);
+  const others = s.names.filter(n => n !== s.name);
+  let posNote = '';
+  if (!c || !c.lat) posNote = '<span class="tag warn">위치 미지정</span>';
+  else if (c.apx) posNote = '<span class="tag apx">대략 위치(동 중심)</span>';
+  $('card').innerHTML = `
+    <button class="x" id="cardX" aria-label="닫기">✕</button>
+    <h2>${esc(s.name)}</h2>
+    <div class="ad">${esc(s.addr)}</div>
+    <div class="meta">${d != null ? `<b>${fmtDist(d)}</b> · ` : ''}${esc(s.gu)} ${posNote}</div>
+    <div class="btns">
+      <button class="btn main" id="goNav">길찾기</button>
+      <button class="btn sub${isFav(s.id) ? ' on' : ''}" id="toggleFav">${isFav(s.id) ? '★ 즐겨찾기됨' : '☆ 즐겨찾기'}</button>
+    </div>
+    <div class="more">
+      <span>${others.length ? '등록 상호: ' + esc(others.join(', ')) : ''}</span>
+      <button class="link-btn" id="fixPos">${!c || !c.lat ? '지도에서 위치 지정' : '위치 고치기'}</button>
+    </div>`;
+  $('card').classList.add('show');
+  $('cardX').onclick = closeCard;
+  $('toggleFav').onclick = () => { toggleFav(s.id); openCard(s.id, false); };
+  $('goNav').onclick = () => startNav(s);
+  $('fixPos').onclick = () => startPick(s.id);
+  placeLocate();
+  if (hasLeaflet && c && c.lat && fly !== false) map.flyTo([c.lat, c.lng], Math.max(map.getZoom(), 15), { duration: .6 });
+  else if (hasLeaflet && c && c.lat) map.panTo([c.lat, c.lng]);
+}
+function closeCard() { $('card').classList.remove('show'); if (state.sel) { state.sel = null; render(); } placeLocate(); }
+function toggleFav(id) {
+  store.favs = isFav(id) ? store.favs.filter(x => x !== id) : [...store.favs, id];
+  save(); render();
+}
+
+/* =========================================================
+   8. 위치 직접 지정
+   ========================================================= */
+function startPick(id) {
+  const s = STATIONS.find(x => x.id === id);
+  state.picking = id; $('card').classList.remove('show');
+  $('pickText').textContent = `'${s.name}' 위치를 지도에서 누르세요`;
+  $('pickbar').classList.add('show');
+  const p = parseAddr(s.addr);
+  if (hasLeaflet && !coordOf(s)) map.setView(CONFIG.center, 13);
+  if (p.dong) toast(`주소: ${s.addr}`, 4000);
+}
+function stopPick() { state.picking = null; $('pickbar').classList.remove('show'); }
+function setManual(id, ll) {
+  store.coords[id] = { lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6), src: 'manual' };
+  save(); stopPick(); toast('위치를 저장했어요'); openCard(id, false);
+}
+$('pickCancel').onclick = () => { const id = state.picking; stopPick(); if (id) openCard(id, false); };
+
+/* =========================================================
+   9. 내 위치 (GPS)
+   ========================================================= */
+let watchId = null, followOnce = false;
+function startGps(center) {
+  if (!('geolocation' in navigator)) { toast('이 브라우저는 위치 기능을 지원하지 않아요'); return; }
+  if (!window.isSecureContext) { toast('GPS는 https 주소에서만 작동해요. GitHub Pages에 올린 주소로 열어 주세요', 4500); return; }
+  followOnce = center;
+  if (watchId != null) { if (center && state.me && hasLeaflet) map.flyTo([state.me.lat, state.me.lng], 14); return; }
+  watchId = navigator.geolocation.watchPosition(p => {
+    state.me = { lat: p.coords.latitude, lng: p.coords.longitude };
+    $('locate').classList.add('on');
+    if (hasLeaflet) {
+      if (!meMarker) meMarker = L.marker([state.me.lat, state.me.lng], { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }), zIndexOffset: 1000, interactive: false }).addTo(map);
+      else meMarker.setLatLng([state.me.lat, state.me.lng]);
+      if (followOnce) { map.flyTo([state.me.lat, state.me.lng], 14); followOnce = false; }
+    }
+    render();
+  }, err => {
+    watchId = null;
+    toast(err.code === 1 ? '위치 권한이 꺼져 있어요. 브라우저 설정에서 허용해 주세요' : '현재 위치를 찾지 못했어요', 4000);
+  }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
+}
+$('locate').onclick = () => startGps(true);
+function placeLocate() {
+  const sheet = $('sheet'); const card = $('card');
+  const h = card.classList.contains('show') ? card.offsetHeight + 12 : sheet.offsetHeight;
+  $('locate').style.bottom = (h + 14) + 'px';
+}
+
+/* =========================================================
+   10. 길찾기 (폰 종류 자동 감지)
+   ========================================================= */
+const UA = navigator.userAgent;
+const OS = /android/i.test(UA) ? 'android' : (/iphone|ipad|ipod/i.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) ? 'ios' : 'pc';
+const NAV_APPS = {
+  naver: { label: '네이버지도', color: '#03c75a', mark: 'N',
+    app: (s, c) => `nmap://route/car?dlat=${c.lat}&dlng=${c.lng}&dname=${encodeURIComponent(s.name)}&appname=${encodeURIComponent(location.hostname || 'ontong-gasmap')}`,
+    web: (s) => `https://map.naver.com/p/search/${encodeURIComponent(s.addr)}` },
+  tmap: { label: '티맵', color: '#ef1c3a', mark: 'T',
+    app: (s, c) => `tmap://route?goalname=${encodeURIComponent(s.name)}&goalx=${c.lng}&goaly=${c.lat}`,
+    web: null },
+  kakao: { label: '카카오맵', color: '#f7cd00', mark: 'K',
+    app: (s, c) => `kakaomap://route?ep=${c.lat},${c.lng}&by=CAR`,
+    web: (s, c) => `https://map.kakao.com/link/to/${encodeURIComponent(s.name)},${c.lat},${c.lng}` },
+  apple: { label: '애플 지도', color: '#1c1c1e', mark: '', only: 'ios',
+    app: (s, c) => `https://maps.apple.com/?daddr=${c.lat},${c.lng}&dirflg=d&q=${encodeURIComponent(s.name)}`,
+    web: null, direct: true },
+  geo: { label: '다른 앱으로 열기', color: '#5b6b67', mark: '…', only: 'android',
+    app: (s, c) => `geo:${c.lat},${c.lng}?q=${c.lat},${c.lng}(${encodeURIComponent(s.name)})`,
+    web: null, direct: true }
+};
+function appsForOS() {
+  return Object.keys(NAV_APPS).filter(k => !NAV_APPS[k].only || NAV_APPS[k].only === OS);
+}
+function openApp(key, s) {
+  const c = coordOf(s); const a = NAV_APPS[key];
+  if (!c) { if (a.web) location.href = a.web(s, null); else toast('이 주유소는 아직 위치가 없어요. 위치를 먼저 지정해 주세요', 4000); return; }
+  if (OS === 'pc') { const w = a.web ? a.web(s, c) : null; if (w) window.open(w, '_blank'); else toast(`${a.label}은 휴대폰에서만 열 수 있어요`); return; }
+  if (a.direct) { location.href = a.app(s, c); return; }
+  let left = false;
+  const onHide = () => { if (document.hidden) left = true; };
+  document.addEventListener('visibilitychange', onHide);
+  location.href = a.app(s, c);
+  setTimeout(() => {
+    document.removeEventListener('visibilitychange', onHide);
+    if (left || document.hidden) return;
+    if (a.web) location.href = a.web(s, c);
+    else toast(`${a.label} 앱이 설치되어 있지 않은 것 같아요`, 3500);
+  }, 1600);
+}
+function startNav(s) {
+  if (store.nav && NAV_APPS[store.nav] && appsForOS().includes(store.nav)) { openApp(store.nav, s); return; }
+  const keys = OS === 'pc' ? ['naver', 'kakao'] : appsForOS();
+  $('navDialog').innerHTML = `
+    <h3>어떤 앱으로 길찾기 할까요?</h3>
+    <p>${esc(s.name)}</p>
+    ${keys.map(k => { const a = NAV_APPS[k]; return `<button class="opt" data-app="${k}"><span class="dot" style="background:${a.color};${k === 'kakao' ? 'color:#3c1e1e' : ''}">${a.mark}</span>${a.label}</button>`; }).join('')}
+    ${OS === 'pc' ? '' : '<label class="check"><input type="checkbox" id="rememberNav"> 이 앱을 기본 내비로 쓰기(다음부터 바로 이동)</label>'}
+    <button class="wide" id="navClose">닫기</button>`;
+  $('navDim').classList.add('show');
+  $('navDialog').querySelectorAll('[data-app]').forEach(b => b.onclick = () => {
+    const k = b.dataset.app;
+    const r = $('rememberNav');
+    if (r && r.checked && k !== 'geo') { store.nav = k; save(); }
+    $('navDim').classList.remove('show');
+    openApp(k, s);
+  });
+  $('navClose').onclick = () => $('navDim').classList.remove('show');
+}
+$('navDim').onclick = e => { if (e.target === $('navDim')) $('navDim').classList.remove('show'); };
+
+/* =========================================================
+   11. 주소 → 좌표 자동 변환 (처음 한 번, 결과는 브라우저에 저장)
+   ========================================================= */
+let geoRunning = false;
+function pendingStations() { return STATIONS.filter(s => !store.coords[s.id]); }
+async function runGeocode() {
+  if (geoRunning) return;
+  const todo = pendingStations();
+  if (!todo.length) { $('progress').classList.remove('show'); return; }
+  geoRunning = true;
+  const total = STATIONS.length;
+  const show = () => {
+    const done = total - pendingStations().length;
+    $('progressText').textContent = `주소를 지도 위치로 바꾸는 중 ${done}/${total} · 처음 한 번만 해요`;
+    $('progressBar').style.width = (done / total * 100) + '%';
+  };
+  $('progress').classList.add('show'); show();
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  let errors = 0, lastRender = 0;
+  for (const s of todo) {
+    if (store.coords[s.id]) continue;
+    let found = null;
+    for (const t of Geocoder.queries(s)) {
+      try {
+        const r = await Geocoder.search(t.q);
+        await wait(CONFIG.geocodeDelayMs);
+        if (r) { found = { lat: r.lat, lng: r.lng, src: 'auto', apx: t.apx || undefined }; break; }
+      } catch (e) {
+        errors++; await wait(5000);
+        if (errors > 8) { toast('좌표 변환이 잠시 막혔어요. 나중에 설정에서 다시 시도할 수 있어요', 5000); geoRunning = false; render(); return; }
+      }
+    }
+    store.coords[s.id] = found || { src: 'fail' };
+    save(); show();
+    if (Date.now() - lastRender > 2500) { render(); lastRender = Date.now(); }
+  }
+  geoRunning = false; render();
+  const fails = STATIONS.filter(s => store.coords[s.id] && store.coords[s.id].src === 'fail').length;
+  const apx = STATIONS.filter(s => store.coords[s.id] && store.coords[s.id].apx).length;
+  $('progressText').textContent = `위치 변환 끝 · 못 찾은 곳 ${fails}곳, 대략 위치 ${apx}곳은 목록에서 눌러 직접 지정할 수 있어요`;
+  $('progressBar').style.width = '100%';
+  setTimeout(() => $('progress').classList.remove('show'), 9000);
+}
+
+/* =========================================================
+   12. 설정: CSV 갱신, 백업 내보내기/불러오기, 기본 내비
+   ========================================================= */
+function download(name, text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function openSettings() {
+  const fails = STATIONS.filter(s => store.coords[s.id] && store.coords[s.id].src === 'fail').length;
+  const apx = STATIONS.filter(s => store.coords[s.id] && store.coords[s.id].apx).length;
+  const ok = STATIONS.filter(s => coordOf(s)).length;
+  const navOpts = [['', '매번 고르기'], ...appsForOS().filter(k => k !== 'geo').map(k => [k, NAV_APPS[k].label])];
+  $('setDialog').innerHTML = `
+    <h3>설정</h3>
+    <p>데이터: 온통대전 가맹점 정보 (기준일 ${esc(DATA_INFO.baseDate)})${DATA_INFO.fromUser ? ' · 직접 불러온 파일' : ''}<br>업종명 '주유소' ${STATIONS.length}곳 · 지도 위치 있음 ${ok}곳 (대략 ${apx}곳) · 미지정 ${fails}곳</p>
+    <div class="sec"><h4>기본 내비</h4>
+      <select class="wide" id="navSel">${navOpts.map(([v, t]) => `<option value="${v}"${store.nav === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
+    </div>
+    <div class="sec"><h4>데이터 갱신 (분기마다)</h4>
+      <button class="wide main" id="csvBtn">새 CSV 불러오기</button>
+      <div class="note">공공데이터포털 <a href="https://www.data.go.kr/data/15178402/fileData.do" target="_blank" rel="noopener">대전광역시_온통대전 가맹점 정보</a>에서 받은 CSV를 고르세요. 이미 찾은 위치와 즐겨찾기는 주소가 같으면 그대로 남아요.</div>
+    </div>
+    <div class="sec"><h4>백업</h4>
+      <button class="wide" id="expBtn">JSON 백업 내보내기</button>
+      <button class="wide" id="impBtn">JSON 백업 불러오기</button>
+      <div class="note">위치·즐겨찾기·설정이 이 브라우저에만 저장돼요. 폰을 바꾸거나 브라우저 기록을 지우기 전에 내보내 두세요.</div>
+    </div>
+    <div class="sec"><h4>위치 다시 찾기</h4>
+      <button class="wide" id="retryBtn">못 찾은 곳만 다시 자동 변환 (${fails}곳)</button>
+    </div>
+    <div class="sec note">캐시백: ${esc(CONFIG.cashback.title)} · ${esc(CONFIG.cashback.detail)} (${esc(CONFIG.cashback.source)}, ${esc(CONFIG.cashback.checkedAt)} 확인). 1월 이후 비율은 대전시 공지나 온통대전 앱에서 확인해 주세요. 가맹점으로 등록돼 있어도 실제 결제가 안 될 수 있으니 처음 가는 곳은 결제 전에 확인해 주세요.<br>지도 © OpenStreetMap 기여자 · 좌표 변환 Nominatim</div>
+    <button class="wide" id="setClose" style="margin-top:14px">닫기</button>`;
+  $('setDim').classList.add('show');
+  $('navSel').onchange = e => { store.nav = e.target.value; save(); toast(store.nav ? `기본 내비: ${NAV_APPS[store.nav].label}` : '길찾기 때마다 앱을 골라요'); };
+  $('csvBtn').onclick = () => $('csvFile').click();
+  $('expBtn').onclick = () => {
+    const d = new Date(); const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+    download(`온통대전주유소맵_백업_${ymd}.json`, JSON.stringify({ app: 'ontong-gasmap', exportedAt: d.toString(), ...store }, null, 1));
+  };
+  $('impBtn').onclick = () => $('jsonFile').click();
+  $('retryBtn').onclick = () => {
+    for (const s of STATIONS) if (store.coords[s.id] && store.coords[s.id].src === 'fail') delete store.coords[s.id];
+    save(); $('setDim').classList.remove('show'); runGeocode();
+  };
+  $('setClose').onclick = () => $('setDim').classList.remove('show');
+}
+$('openSettings').onclick = openSettings;
+$('setDim').onclick = e => { if (e.target === $('setDim')) $('setDim').classList.remove('show'); };
+
+$('csvFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const ds = csvToDataset(decodeCsv(await f.arrayBuffer()), f.name);
+    if (!ds.stations.length) throw new Error("업종명이 '주유소'인 줄이 없어요");
+    store.dataset = ds; save(); loadDataset();
+    $('setDim').classList.remove('show'); closeCard(); render();
+    toast(`주유소 ${ds.stations.length}곳으로 바꿨어요`); runGeocode();
+  } catch (err) { toast('CSV를 읽지 못했어요: ' + err.message, 4500); }
+};
+$('jsonFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    if (j.app !== 'ontong-gasmap' || !j.coords) throw new Error('이 앱의 백업 파일이 아니에요');
+    delete j.app; delete j.exportedAt;
+    store = migrate(j); save(); loadDataset();
+    $('setDim').classList.remove('show'); closeCard(); render(); toast('백업을 불러왔어요'); runGeocode();
+  } catch (err) { toast('백업을 읽지 못했어요: ' + err.message, 4500); }
+};
+
+/* =========================================================
+   13. 이벤트 연결과 시작
+   ========================================================= */
+$('q').addEventListener('input', e => { state.q = e.target.value; render(); });
+$('chips').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if ('radius' in b.dataset) { state.radius = +b.dataset.radius || 0; if (state.radius && !state.me) startGps(true); }
+  if ('gu' in b.dataset) state.gu = b.dataset.gu;
+  if ('fav' in b.dataset) state.favOnly = !state.favOnly;
+  renderChips(); render();
+});
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('[data-id]'); if (!b) return;
+  if (window.innerWidth < 900) setSheet('mid');
+  openCard(b.dataset.id);
+});
+const SHEET_STATES = ['small', 'mid', 'big'];
+let sheetState = 'mid';
+function setSheet(st) {
+  sheetState = st; const el = $('sheet');
+  el.classList.toggle('small', st === 'small'); el.classList.toggle('big', st === 'big');
+  $('sizeBtn').textContent = st === 'big' ? '지도 보기' : '크게 보기';
+  setTimeout(placeLocate, 260);
+}
+$('sizeBtn').onclick = () => setSheet(sheetState === 'big' ? 'mid' : 'big');
+window.addEventListener('resize', placeLocate);
+
+$('cashback').innerHTML = `<b>${esc(CONFIG.cashback.title)}</b> · ${esc(CONFIG.cashback.detail)}`;
+renderChips(); render(); placeLocate();
+if (window.isSecureContext && 'geolocation' in navigator) startGps(true);
+if (hasLeaflet) runGeocode();
+}
+</script>
+</body>
+</html>
