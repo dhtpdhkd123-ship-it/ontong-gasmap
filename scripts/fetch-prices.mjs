@@ -1,5 +1,6 @@
 // 오피넷 '반경 내 주유소' API로 대전 주유소의 휘발유·경유 가격을 받아 prices.json에 저장한다.
 // GitHub Actions에서 실행되며, 인증키는 저장소 비밀값 OPINET_KEY에서 읽는다(파일에 남기지 않음).
+// 하루 세 번(8:30·13:30·18:30) 자동 실행되고, 이 파일이 바뀌면 한 번 더 실행된다.
 import fs from 'node:fs';
 import proj4 from 'proj4';
 
