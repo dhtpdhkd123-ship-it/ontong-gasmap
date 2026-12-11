@@ -479,6 +479,8 @@ select.wide{padding:0 12px;border:0}
 /* =========================================================
    1. 설정: 지도 타일과 주소→좌표 변환은 여기 한 곳에서만 바꾼다
    ========================================================= */
+// 버전: 큰 변화.기능 추가.수정 (0.x는 앱 등록 전 시험판). 바꿀 때마다 올리고 CHANGELOG.md에 적는다.
+const APP_VERSION = '0.9.0';
 const CONFIG = {
   center: [36.3504, 127.3845], zoom: 12,
   bounds: { south: 36.18, west: 127.24, north: 36.50, east: 127.56 },
@@ -1110,7 +1112,7 @@ function renderInfo() {
       <select class="wide" id="navSel">${navOpts.map(([v, t]) => `<option value="${v}"${store.nav === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
       <div class="note">정해 두면 길찾기를 누를 때 고르지 않고 바로 그 앱이 열려요.</div>
     </div>
-    <div class="note" style="padding:0 4px">가맹점으로 등록돼 있어도 실제 결제가 안 될 수 있으니 처음 가는 곳은 결제 전에 확인해 주세요.<br>가맹점 정보 기준일 ${esc(DATA_INFO.baseDate)} · 주유소 ${STATIONS.length}곳 (공공데이터포털)<br>${PRICES_AT ? `기름 가격 오피넷(한국석유공사) · ${esc(PRICES_AT)} 기준, 하루 3번 갱신이라 실제 가격과 다를 수 있어요<br>` : ''}지도 © OpenStreetMap 기여자 · 좌표 변환 Nominatim</div>`;
+    <div class="note" style="padding:0 4px">가맹점으로 등록돼 있어도 실제 결제가 안 될 수 있으니 처음 가는 곳은 결제 전에 확인해 주세요.<br>가맹점 정보 기준일 ${esc(DATA_INFO.baseDate)} · 주유소 ${STATIONS.length}곳 (공공데이터포털)<br>${PRICES_AT ? `기름 가격 오피넷(한국석유공사) · ${esc(PRICES_AT)} 기준, 하루 3번 갱신이라 실제 가격과 다를 수 있어요<br>` : ''}지도 © OpenStreetMap 기여자 · 좌표 변환 Nominatim<br>버전 ${APP_VERSION}</div>`;
   $('navSel').onchange = e => { store.nav = e.target.value; save(); toast(store.nav ? `기본 내비: ${NAV_APPS[store.nav].label}` : '길찾기 때마다 앱을 골라요'); };
 }
 
