@@ -37,6 +37,7 @@ for (let x = Math.min(...xs); x <= Math.max(...xs) + STEP / 2; x += STEP)
   for (let y = Math.min(...ys); y <= Math.max(...ys) + STEP / 2; y += STEP)
     if (ours.some(s => Math.hypot(s.x - x, s.y - y) < R + 300)) points.push([Math.round(x), Math.round(y)]);
 
+let firstBody = '';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function around(x, y, prodcd) {
   if (MOCK) return JSON.parse(fs.readFileSync(MOCK, 'utf8'))[prodcd].filter(o => Math.hypot(o.GIS_X_COOR - x, o.GIS_Y_COOR - y) <= R);
@@ -45,6 +46,7 @@ async function around(x, y, prodcd) {
     try {
       const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 ontong-gasmap' } });
       const text = await r.text();
+      if (!firstBody) firstBody = text;
       if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { body: text });
       let j; try { j = JSON.parse(text); } catch { throw Object.assign(new Error('JSON이 아닌 응답'), { body: text }); }
       return (j.RESULT && j.RESULT.OIL) || [];
@@ -65,7 +67,12 @@ for (const prodcd of PRODUCTS) for (const [x, y] of points) {
   }
   if (!MOCK) await sleep(300);
 }
-if (!op.size) fail('오피넷에서 받은 주유소가 0곳이에요(인증키나 API 상태 확인)', `호출 ${calls}번`);
+if (!op.size) {
+  // 인증키가 맞는지 따로 확인: 전국 평균 가격 API
+  let avg = '';
+  try { const r = await fetch(`https://www.opinet.co.kr/api/avgAllPrice.do?out=json&certkey=${encodeURIComponent(KEY)}`); avg = `HTTP ${r.status} ` + (await r.text()); } catch (e) { avg = '평균가 호출 실패: ' + e.message; }
+  fail('오피넷에서 받은 주유소가 0곳이에요', `호출 ${calls}번 | 첫 응답: ${firstBody.slice(0, 160)} | 평균가: ${avg.slice(0, 200)} | 첫 좌표: ${points[0]}`);
+}
 
 // 짝 맞추기: 가까운 곳 중 이름이 겹치면 우선, 아니면 아주 가까운 곳(대략 위치는 넓게)
 const clean = s => norm(s).replace(/\(주\)|㈜|주식회사|\(유\)|유한회사|주유소|셀프|직영|에너지|SK|GS|S-OIL|에쓰오일|현대오일뱅크|오일뱅크|칼텍스|지에스|에스케이|알뜰|농협|NH|[()\s\-·.]/gi, '');
