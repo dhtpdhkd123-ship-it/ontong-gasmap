@@ -8,7 +8,7 @@ const KEY = (process.env.OPINET_KEY || '').trim();
 const kst = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
 // 실패 원인을 저장소에 남긴다(인증키는 지워서 기록)
 function fail(msg, extra) {
-  const scrub = t => String(t || '').split(KEY || '\u0000').join('***').slice(0, 400);
+  const scrub = t => String(t || '').split(KEY || '\u0000').join('***').slice(0, 900);
   fs.writeFileSync('prices-status.json', JSON.stringify({ at: kst(), ok: false, error: scrub(msg), detail: scrub(extra) }, null, 1));
   console.error('실패:', scrub(msg), scrub(extra));
   process.exit(1);
@@ -42,7 +42,7 @@ let firstBody = '';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function around(x, y, prodcd) {
   if (MOCK) return JSON.parse(fs.readFileSync(MOCK, 'utf8'))[prodcd].filter(o => Math.hypot(o.GIS_X_COOR - x, o.GIS_Y_COOR - y) <= R);
-  const url = `https://www.opinet.co.kr/api/aroundAll.do?out=json&x=${x}&y=${y}&radius=${R}&sort=2&prodcd=${prodcd}&certkey=${encodeURIComponent(KEY)}`;
+  const url = `https://www.opinet.co.kr/api/aroundAll.do?out=json&x=${x}&y=${y}&radius=${R}&sort=2&prodcd=${prodcd}&certkey=${encodeURIComponent(KEY)}&code=${encodeURIComponent(KEY)}`;
   for (let i = 0; i < 3; i++) {
     try {
       const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 ontong-gasmap' } });
@@ -69,10 +69,18 @@ for (const prodcd of PRODUCTS) for (const [x, y] of points) {
   if (!MOCK) await sleep(300);
 }
 if (!op.size) {
-  // 인증키가 맞는지 따로 확인: 전국 평균 가격 API
-  let avg = '';
-  try { const r = await fetch(`https://www.opinet.co.kr/api/avgAllPrice.do?out=json&certkey=${encodeURIComponent(KEY)}`); avg = `HTTP ${r.status} ` + (await r.text()); } catch (e) { avg = '평균가 호출 실패: ' + e.message; }
-  fail('오피넷에서 받은 주유소가 0곳이에요', `호출 ${calls}번 | 첫 응답: ${firstBody.slice(0, 160)} | 평균가: ${avg.slice(0, 200)} | 첫 좌표: ${points[0]}`);
+  // 인증키가 맞는지 따로 확인: 전국 평균 가격 API를 여러 방식으로 불러 비교
+  const squash = t => String(t).replace(/\s+/g, '');
+  const tryGet = async (label, u) => { try { const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 ontong-gasmap' } }); return `${label}: HTTP ${r.status} ${squash(await r.text()).slice(0, 90)}`; } catch (e) { return `${label}: 실패 ${e.message}`; } };
+  const k = encodeURIComponent(KEY);
+  const avg = [
+    await tryGet('certkey', `https://www.opinet.co.kr/api/avgAllPrice.do?out=json&certkey=${k}`),
+    await tryGet('code', `https://www.opinet.co.kr/api/avgAllPrice.do?out=json&code=${k}`),
+    await tryGet('http', `http://www.opinet.co.kr/api/avgAllPrice.do?out=json&certkey=${k}&code=${k}`),
+    await tryGet('틀린키', `https://www.opinet.co.kr/api/avgAllPrice.do?out=json&certkey=WRONG0000&code=WRONG0000`),
+    await tryGet('실행위치', 'https://ipinfo.io/country'),
+  ].join(' | ');
+  fail('오피넷에서 받은 주유소가 0곳이에요', `호출 ${calls}번 | 첫 응답: ${firstBody.replace(/\s+/g, '').slice(0, 90)} | ${avg} | 첫 좌표: ${points[0]}`);
 }
 
 // 짝 맞추기: 가까운 곳 중 이름이 겹치면 우선, 아니면 아주 가까운 곳(대략 위치는 넓게)
