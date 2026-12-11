@@ -480,7 +480,7 @@ select.wide{padding:0 12px;border:0}
    1. 설정: 지도 타일과 주소→좌표 변환은 여기 한 곳에서만 바꾼다
    ========================================================= */
 // 버전: 큰 변화.기능 추가.수정 (0.x는 앱 등록 전 시험판). 바꿀 때마다 올리고 CHANGELOG.md에 적는다.
-const APP_VERSION = '0.9.0';
+const APP_VERSION = '0.10.0';
 const CONFIG = {
   center: [36.3504, 127.3845], zoom: 12,
   bounds: { south: 36.18, west: 127.24, north: 36.50, east: 127.56 },
@@ -756,6 +756,8 @@ function drawCheap(announce) {
   bar.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.cr === cheapR));
   if (!hasLeaflet) return;
   cheapLayer.clearLayers();
+  // 고른 거리만큼 반투명 금색 원(내 위치가 있을 때)
+  if (state.me) L.circle([state.me.lat, state.me.lng], { radius: cheapR * 1000, color: '#ffd166', weight: 2, opacity: .8, fillColor: '#ffd166', fillOpacity: .12, interactive: false }).addTo(cheapLayer);
   const list = findCheapest();
   for (const e of list) {
     const c = coordOf(e.s);
@@ -777,6 +779,8 @@ $('cheapbar').addEventListener('click', ev => {
   cheapR = +b.dataset.cr;
   try { localStorage.setItem(CHEAP_KEY, String(cheapR)); } catch (e) { /* 저장 못 해도 이번엔 적용 */ }
   drawCheap(true);
+  // 지도 축척을 고른 거리(원 전체)가 딱 보이게 맞춘다
+  if (hasLeaflet && state.me) map.flyToBounds(L.latLng(state.me.lat, state.me.lng).toBounds(cheapR * 2000), { padding: [12, 12], duration: .6 });
 });
 
 /* 구 버튼: 그 구의 핀이 모두 보이게 지도를 옮긴다. '전체'는 대전 전체 */
@@ -1100,7 +1104,7 @@ function renderInfo() {
         <li><b>내 위치 찾기</b>를 누르고 위치 권한을 허용하면 파란 점으로 내 위치가 보이고, 가장 가까운 주유소를 알려 줘요. 배터리를 아끼려고 위치는 계속 따라가지 않으니, 자리를 옮겼으면 <b>내 위치 다시 찾기</b>를 눌러 주세요.</li>
         <li>위쪽 <b>구 버튼</b>(대덕구·동구·서구·유성구·중구)을 누르면 그 구의 핀만 보이고 지도가 그 구로 이동해요. <b>전체</b>는 대전 전체 핀을 보여 줘요.</li>
         <li>지도의 <b>빨간 핀</b>을 누르면 주유소 이름·주소·거리가 나와요. <b>길찾기</b>를 누르면 네이버지도·티맵·카카오맵 중 골라서 바로 안내받아요.</li>
-        <li>지도 왼쪽 아래 <b>최저가 3km·5km·10km</b>를 고르면, 내 위치에서 그 거리 안에 휘발유·경유가 가장 싼 곳에 <b>금색 최저가 핀</b>이 꽂혀요.</li>
+        <li>지도 왼쪽 아래 <b>최저가 3km·5km·10km</b>를 고르면 지도가 그 거리만큼 보이고 금색 원으로 범위가 표시돼요. 그 안에서 휘발유·경유가 가장 싼 곳에 <b>금색 최저가 핀</b>이 꽂혀요.</li>
         <li><b>☆ 즐겨찾기</b>를 누르면 핀이 노랗게 바뀌고, 목록 탭에서 ★ 즐겨찾기만 따로 볼 수 있어요.</li>
         <li><b>목록 탭</b>에선 가까운 순으로 볼 수 있고, 1km·3km·5km로 거리를 좁힐 수 있어요. <b>휘발유 싼 순·경유 싼 순</b>을 누르면 가격 순으로 바뀌어요. 누르면 지도에서 바로 보여 줘요.</li>
         <li>회색 핀은 동 이름으로 잡은 <b>대략 위치</b>예요. 카드의 <b>위치 고치기</b>를 누르고 지도에서 정확한 곳을 누르면 고쳐져요.</li>
