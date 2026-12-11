@@ -480,7 +480,7 @@ select.wide{padding:0 12px;border:0}
    1. 설정: 지도 타일과 주소→좌표 변환은 여기 한 곳에서만 바꾼다
    ========================================================= */
 // 버전: 큰 변화.기능 추가.수정 (0.x는 앱 등록 전 시험판). 바꿀 때마다 올리고 CHANGELOG.md에 적는다.
-const APP_VERSION = '0.10.1';
+const APP_VERSION = '0.10.2';
 const CONFIG = {
   center: [36.3504, 127.3845], zoom: 12,
   bounds: { south: 36.18, west: 127.24, north: 36.50, east: 127.56 },
@@ -780,7 +780,12 @@ $('cheapbar').addEventListener('click', ev => {
   try { localStorage.setItem(CHEAP_KEY, String(cheapR)); } catch (e) { /* 저장 못 해도 이번엔 적용 */ }
   drawCheap(true);
   // 지도 축척을 고른 거리(원 전체)가 딱 보이게 맞춘다
-  if (hasLeaflet && state.me) map.flyToBounds(L.latLng(state.me.lat, state.me.lng).toBounds(cheapR * 2000), { padding: [12, 12], duration: .6 });
+  // 축척은 원(지름 = 거리×2)이 화면에 꼭 맞게. 이때만 확대 단계를 끊지 않고(zoomSnap 0) 맞춘 뒤 원래대로 돌린다.
+  if (hasLeaflet && state.me) {
+    map.options.zoomSnap = 0;
+    map.once('moveend', () => { map.options.zoomSnap = 1; });
+    map.flyToBounds(L.latLng(state.me.lat, state.me.lng).toBounds(cheapR * 2000), { padding: [6, 6], duration: .6 });
+  }
 });
 
 /* 구 버튼: 그 구의 핀이 모두 보이게 지도를 옮긴다. '전체'는 대전 전체 */
