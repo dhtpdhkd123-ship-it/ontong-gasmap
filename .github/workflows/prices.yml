@@ -1,0 +1,30 @@
+name: 기름 가격 받기
+on:
+  schedule:
+    - cron: '30 23 * * *'   # 오전 8시 30분 (한국 시간)
+    - cron: '30 4 * * *'    # 오후 1시 30분
+    - cron: '30 9 * * *'    # 오후 6시 30분
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency:
+  group: prices
+  cancel-in-progress: false
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --no-save proj4@2
+      - run: node scripts/fetch-prices.mjs
+        env:
+          OPINET_KEY: ${{ secrets.OPINET_KEY }}
+      - name: 바뀐 가격 저장
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add prices.json
+          git diff --cached --quiet || (git commit -m "기름 가격 갱신" && git push)
