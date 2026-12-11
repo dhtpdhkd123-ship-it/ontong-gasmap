@@ -113,4 +113,5 @@ const now = kst(); // 한국 시간
 const result = { updatedAt: now, source: '오피넷(한국석유공사)', matched: Object.keys(out).length, total: ds.stations.length, prices: out };
 fs.writeFileSync('prices.json', JSON.stringify(result));
 fs.writeFileSync('prices-status.json', JSON.stringify({ at: now, ok: true, calls, opinet: op.size, matched: result.matched, total: result.total }, null, 1));
+fs.writeFileSync('opinet-stations.json', JSON.stringify(opList.map(o => ({ uni: o.uni, nm: o.name, x: Math.round(o.x), y: Math.round(o.y) }))));
 console.log(`호출 ${calls}번 · 오피넷 주유소 ${op.size}곳 · 짝 맞춤 ${result.matched}/${result.total}곳 · ${now}`);
