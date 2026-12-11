@@ -2,8 +2,8 @@
    - 지도 화면(index.html): 항상 인터넷에서 최신본을 먼저 받고, 인터넷이 안 될 때만 저장본을 보여 준다.
    - 기름 가격(prices.json 등 .json), 지도 그림(타일), 주소 검색: 손대지 않는다 → 항상 최신.
    - 아이콘·앱 정보, 지도 도구(Leaflet)·글꼴: 저장해 두고 쓰면서 뒤에서 새로 받아 둔다.
-   이 파일을 고치면 VERSION 숫자를 올려 주세요. */
-const VERSION = 'v1';
+   이 파일을 고치면 VERSION을 앱 버전(안내 탭의 버전)에 맞춰 올려 주세요. */
+const VERSION = '0.9.0';
 const SHELL = 'gasmap-shell-' + VERSION;
 const ASSETS = 'gasmap-assets-' + VERSION;
 const PRECACHE = ['./', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
