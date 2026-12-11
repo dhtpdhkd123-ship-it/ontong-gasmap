@@ -5,6 +5,11 @@ on:
     - cron: '30 4 * * *'    # 오후 1시 30분
     - cron: '30 9 * * *'    # 오후 6시 30분
   workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/fetch-prices.mjs'
+      - '.github/workflows/prices.yml'
 permissions:
   contents: write
 concurrency:
