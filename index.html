@@ -33,14 +33,14 @@ button{cursor:pointer;border:0;background:none}
 .app{height:100%;max-width:640px;margin:0 auto;display:flex;flex-direction:column;background:var(--bg)}
 
 /* 빨간 헤더 */
-.top{flex:none;padding:calc(14px + var(--safeT)) 18px 14px;background:linear-gradient(100deg,var(--red),var(--red2));color:#fff}
-.top h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-.3px}
-.top .cb{margin-top:2px;font-size:14px;opacity:.95}
+.top{flex:none;padding:calc(8px + var(--safeT)) 14px 8px;background:linear-gradient(100deg,var(--red),var(--red2));color:#fff}
+.top h1{margin:0;font-size:20px;line-height:1.25;font-weight:800;letter-spacing:-.3px}
+.top .cb{margin-top:0;font-size:13px;opacity:.95}
 .top .cb b{font-weight:800}
 
 /* 구 버튼 */
-.chips{flex:none;display:flex;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line)}
-.chip{flex:1 1 0;height:40px;padding:0 2px;border-radius:10px;background:var(--panel);border:1px solid var(--line);color:var(--sub);font-size:clamp(13px,3.9vw,15px);font-weight:700;white-space:nowrap;letter-spacing:-.3px}
+.chips{flex:none;display:flex;gap:5px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.chip{flex:1 1 0;height:36px;padding:0 2px;border-radius:10px;background:var(--panel);border:1px solid var(--line);color:var(--sub);font-size:clamp(13px,3.9vw,15px);font-weight:700;white-space:nowrap;letter-spacing:-.3px}
 .chip.on{background:var(--red);border-color:var(--red);color:#fff}
 
 /* 탭 화면 */
@@ -49,7 +49,7 @@ button{cursor:pointer;border:0;background:none}
 .view.show{display:flex}
 
 /* 지도 탭 */
-.mapwrap{flex:1;margin:12px 14px 0;border-radius:18px;overflow:hidden;position:relative;border:1px solid var(--line);background:#1d2733}
+.mapwrap{flex:1;margin:6px 6px 0;border-radius:14px;overflow:hidden;position:relative;border:1px solid var(--line);background:#1d2733}
 #map{position:absolute;inset:0;background:#1d2733}
 .mapmsg{position:absolute;inset:0;display:grid;place-items:center;padding:20px;text-align:center;color:var(--sub);font-size:15px}
 .zoom{position:absolute;right:10px;top:10px;z-index:500;display:flex;flex-direction:column;border-radius:14px;overflow:hidden;background:#1f2933;box-shadow:0 3px 12px rgba(0,0,0,.4)}
@@ -59,11 +59,11 @@ button{cursor:pointer;border:0;background:none}
 .progress.show{display:block}
 .bar{height:5px;background:rgba(255,255,255,.15);border-radius:3px;overflow:hidden;margin-top:5px}
 .bar i{display:block;height:100%;width:0;background:var(--red2);transition:width .3s}
-.below{flex:none;padding:12px 14px 14px}
+.below{flex:none;padding:6px 6px 6px}
 .locrow{display:flex;gap:10px}
-.locbtn{flex:1;height:58px;border-radius:16px;background:var(--blue);color:#fff;font-size:19px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:10px}
-.locbtn svg{width:26px;height:26px}
-.status{margin:10px 2px 0;font-size:15px;color:var(--sub);line-height:1.5;min-height:22px}
+.locbtn{flex:1;height:48px;border-radius:14px;background:var(--blue);color:#fff;font-size:17px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:10px}
+.locbtn svg{width:22px;height:22px}
+.status{margin:5px 4px 0;font-size:14px;color:var(--sub);line-height:1.4;min-height:0}
 .status b{color:var(--text)}
 
 /* 주유소 카드 (지도 위): 지도를 가리지 않게 작게 */
@@ -129,8 +129,8 @@ select.wide{padding:0 12px;border:0}
 
 /* 아래 탭 막대 */
 .tabs{flex:none;display:flex;border-top:1px solid var(--line);background:var(--bg);padding-bottom:var(--safeB)}
-.tab{flex:1;height:68px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--sub);font-size:14px;font-weight:700}
-.tab svg{width:28px;height:28px}
+.tab{flex:1;height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--sub);font-size:12px;font-weight:700}
+.tab svg{width:24px;height:24px}
 .tab.on{color:var(--red2)}
 
 /* 길찾기 선택 창 */
@@ -480,7 +480,7 @@ select.wide{padding:0 12px;border:0}
    1. 설정: 지도 타일과 주소→좌표 변환은 여기 한 곳에서만 바꾼다
    ========================================================= */
 // 버전: 큰 변화.기능 추가.수정 (0.x는 앱 등록 전 시험판). 바꿀 때마다 올리고 CHANGELOG.md에 적는다.
-const APP_VERSION = '0.10.0';
+const APP_VERSION = '0.10.1';
 const CONFIG = {
   center: [36.3504, 127.3845], zoom: 12,
   bounds: { south: 36.18, west: 127.24, north: 36.50, east: 127.56 },
