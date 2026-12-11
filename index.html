@@ -730,8 +730,8 @@ function drawPins() {
 /* 최저가 핀: 내 위치에서 고른 거리(3·5·10km) 안에서 휘발유·경유가 가장 싼 곳에 금색 핀을 꽂는다.
    고른 거리는 이 폰에만 따로 기억한다(기존 저장 데이터와 별개). */
 const CHEAP_KEY = 'ontong-gasmap-cheapR';
-let cheapR = 5;
-try { const v = +localStorage.getItem(CHEAP_KEY); if ([3, 5, 10].includes(v)) cheapR = v; } catch (e) { /* 기본 5km */ }
+let cheapR = 3;
+try { const v = +localStorage.getItem(CHEAP_KEY); if ([3, 5, 10].includes(v)) cheapR = v; } catch (e) { /* 기본 3km */ }
 function findCheapest() {
   if (!state.me) return [];
   const best = {};
