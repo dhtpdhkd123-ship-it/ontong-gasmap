@@ -84,18 +84,22 @@ if (!op.size) {
 }
 
 // 짝 맞추기: 가까운 곳 중 이름이 겹치면 우선, 아니면 아주 가까운 곳(대략 위치는 넓게)
-const clean = s => norm(s).replace(/\(주\)|㈜|주식회사|\(유\)|유한회사|주유소|셀프|직영|에너지|SK|GS|S-OIL|에쓰오일|현대오일뱅크|오일뱅크|칼텍스|지에스|에스케이|알뜰|농협|NH|[()\s\-·.]/gi, '');
+const clean = s => norm(s).replace(/\(주\)|㈜|주식회사|\(유\)|유한회사|주유소|셀프|직영|에너지|SK|GS|S-OIL|에쓰오일|현대오일뱅크|오일뱅크|칼텍스|지에스|에스케이|알뜰|농협|NH|대전|네트웍스|정유|석유|유통|상사|엘지|LG|HD|현대|케이케이|KK|스테이션|[()\s\-·.]/gi, '');
 const bigrams = s => { const t = clean(s); const b = new Set(); for (let i = 0; i < t.length - 1; i++) b.add(t.slice(i, i + 2)); if (t.length === 1) b.add(t); return b; };
 const sim = (a, b) => { const A = bigrams(a), B = bigrams(b); if (!A.size || !B.size) return 0; let n = 0; for (const g of A) if (B.has(g)) n++; return n / Math.min(A.size, B.size); };
+const dice = (a, b) => { const A = bigrams(a), B = bigrams(b); if (!A.size || !B.size) return 0; let n = 0; for (const g of A) if (B.has(g)) n++; return 2 * n / (A.size + B.size); };
 const opList = [...op.entries()].map(([uni, e]) => ({ uni, ...e }));
 const pairs = [];
 for (const s of ours) for (const o of opList) {
   const d = Math.hypot(s.x - o.x, s.y - o.y);
-  if (d > (s.apx ? 2500 : 1500)) continue;
-  const n = Math.max(...s.names.map(nm => sim(nm, o.name)));
+  const n = Math.max(...s.names.map(nm => sim(nm, o.name)));   // 한쪽 이름이 다른 쪽에 들어 있는 정도
+  const t = Math.max(...s.names.map(nm => dice(nm, o.name)));  // 두 이름이 서로 얼마나 같은지
+  // 우리 좌표는 주소로 찾은 거라 수 km 어긋난 곳도 있어서, 이름이 거의 같으면 멀리까지 허용
+  const lim = (t >= 0.8 ? 6000 : n >= 0.99 ? 3500 : n >= 0.75 ? 2000 : n >= 0.5 ? 1200 : 80) + (s.apx ? 1500 : 0);
+  if (d > lim) continue;
   let score = -1;
-  if (n >= 0.5) score = 100 + n * 10 - d / 100;        // 이름이 맞음
-  else if (d <= 120) score = 50 - d / 10;               // 이름은 다르지만 거의 같은 자리
+  if (n >= 0.5) score = 100 + t * 100 - d / 100;       // 이름이 맞음
+  else score = 50 - d / 10;                             // 이름은 다르지만 거의 같은 자리
   if (score > 0) pairs.push({ s, o, score, d, n });
 }
 pairs.sort((a, b) => b.score - a.score);
@@ -115,3 +119,4 @@ fs.writeFileSync('prices.json', JSON.stringify(result));
 fs.writeFileSync('prices-status.json', JSON.stringify({ at: now, ok: true, calls, opinet: op.size, matched: result.matched, total: result.total }, null, 1));
 fs.writeFileSync('opinet-stations.json', JSON.stringify(opList.map(o => ({ uni: o.uni, nm: o.name, x: Math.round(o.x), y: Math.round(o.y) }))));
 console.log(`호출 ${calls}번 · 오피넷 주유소 ${op.size}곳 · 짝 맞춤 ${result.matched}/${result.total}곳 · ${now}`);
+
