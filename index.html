@@ -801,35 +801,34 @@ function setManual(id, ll) {
 $('pickCancel').onclick = () => { const id = state.picking; stopPick(); if (id) openCard(id, false); };
 
 /* =========================================================
-   10. 내 위치 (GPS): 찾기·다시 찾기·끄기
+   10. 내 위치 (GPS): 버튼 누를 때 한 번씩 찾기
    ========================================================= */
-let watchId = null, followOnce = false;
+let gpsBusy = false;
+/* 내 위치: 배터리를 아끼려고 계속 따라가지 않고, 버튼을 누를 때(와 처음 열 때) 한 번만 잡는다 */
 function startGps(center) {
   if (!('geolocation' in navigator)) { toast('이 브라우저는 위치 기능을 지원하지 않아요'); return; }
   if (!window.isSecureContext) { toast('내 위치는 https 주소에서만 작동해요. GitHub Pages 주소로 열어 주세요', 4500); return; }
   if (store.gpsOff) { store.gpsOff = false; save(); }
-  followOnce = center;
-  if (watchId != null) {
-    if (center && state.me && hasLeaflet) { map.flyTo([state.me.lat, state.me.lng], 15, { duration: .6 }); followOnce = false; }
-    return;
-  }
+  if (gpsBusy) return;
+  gpsBusy = true;
   state.gps = 'finding'; updateGpsUi();
-  watchId = navigator.geolocation.watchPosition(p => {
+  navigator.geolocation.getCurrentPosition(p => {
+    gpsBusy = false;
     state.me = { lat: p.coords.latitude, lng: p.coords.longitude };
     state.acc = p.coords.accuracy;
     state.gps = 'on';
     if (hasLeaflet) {
       if (!meMarker) meMarker = L.marker([state.me.lat, state.me.lng], { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [26, 26], iconAnchor: [13, 13] }), zIndexOffset: 1000, interactive: false }).addTo(map);
       else meMarker.setLatLng([state.me.lat, state.me.lng]);
-      if (followOnce) { map.flyTo([state.me.lat, state.me.lng], 15, { duration: .6 }); followOnce = false; }
+      if (center) map.flyTo([state.me.lat, state.me.lng], 15, { duration: .6 });
     }
     updateGpsUi(); renderList(); updateStatus();
   }, err => {
-    if (watchId != null) navigator.geolocation.clearWatch(watchId);
-    watchId = null; state.gps = 'off'; updateGpsUi();
+    gpsBusy = false;
+    state.gps = state.me ? 'on' : 'off'; updateGpsUi();
     toast(err.code === 1 ? '위치 권한이 꺼져 있어요. 브라우저 설정에서 허용해 주세요' : '현재 위치를 찾지 못했어요', 4000);
     updateStatus(err.code === 1 ? '위치 권한이 꺼져 있어요. 브라우저 설정에서 이 사이트의 위치를 허용한 뒤 다시 눌러 주세요.' : null);
-  }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
+  }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
 }
 function updateGpsUi() {
   $('locateText').textContent = state.gps === 'on' ? '내 위치 다시 찾기' : state.gps === 'finding' ? '내 위치 찾는 중…' : '내 위치 찾기';
@@ -988,7 +987,7 @@ function renderInfo() {
     <div class="box">
       <h3>사용법</h3>
       <ol class="steps">
-        <li><b>내 위치 찾기</b>를 누르고 위치 권한을 허용하면 파란 점으로 내 위치가 보이고, 가장 가까운 주유소를 알려 줘요.</li>
+        <li><b>내 위치 찾기</b>를 누르고 위치 권한을 허용하면 파란 점으로 내 위치가 보이고, 가장 가까운 주유소를 알려 줘요. 배터리를 아끼려고 위치는 계속 따라가지 않으니, 자리를 옮겼으면 <b>내 위치 다시 찾기</b>를 눌러 주세요.</li>
         <li>위쪽 <b>구 버튼</b>(대덕구·동구·서구·유성구·중구)을 누르면 그 구의 핀만 보이고 지도가 그 구로 이동해요. <b>전체</b>는 대전 전체 핀을 보여 줘요.</li>
         <li>지도의 <b>빨간 핀</b>을 누르면 주유소 이름·주소·거리가 나와요. <b>길찾기</b>를 누르면 네이버지도·티맵·카카오맵 중 골라서 바로 안내받아요.</li>
         <li><b>☆ 즐겨찾기</b>를 누르면 핀이 노랗게 바뀌고, 목록 탭에서 ★ 즐겨찾기만 따로 볼 수 있어요.</li>
