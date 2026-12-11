@@ -3,9 +3,18 @@
 import fs from 'node:fs';
 import proj4 from 'proj4';
 
-const KEY = process.env.OPINET_KEY;
+const KEY = (process.env.OPINET_KEY || '').trim();
+const kst = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+// 실패 원인을 저장소에 남긴다(인증키는 지워서 기록)
+function fail(msg, extra) {
+  const scrub = t => String(t || '').split(KEY || '\u0000').join('***').slice(0, 400);
+  fs.writeFileSync('prices-status.json', JSON.stringify({ at: kst(), ok: false, error: scrub(msg), detail: scrub(extra) }, null, 1));
+  console.error('실패:', scrub(msg), scrub(extra));
+  process.exit(1);
+}
+process.on('unhandledRejection', e => fail(e && e.message || e, e && e.stack));
 const MOCK = process.env.OPINET_MOCK; // 시험용: 가짜 응답 파일
-if (!KEY && !MOCK) { console.error('OPINET_KEY 비밀값이 없어요'); process.exit(1); }
+if (!KEY && !MOCK) fail('OPINET_KEY 비밀값이 비어 있어요');
 
 const KATEC = '+proj=tmerc +lat_0=38 +lon_0=128 +k=0.9999 +x_0=400000 +y_0=600000 +ellps=bessel +units=m +no_defs +towgs84=-115.80,474.99,674.11,1.16,-2.31,-1.63,6.43';
 const toK = (lat, lng) => proj4('WGS84', KATEC, [lng, lat]);
@@ -34,11 +43,12 @@ async function around(x, y, prodcd) {
   const url = `https://www.opinet.co.kr/api/aroundAll.do?out=json&x=${x}&y=${y}&radius=${R}&sort=2&prodcd=${prodcd}&certkey=${encodeURIComponent(KEY)}`;
   for (let i = 0; i < 3; i++) {
     try {
-      const r = await fetch(url);
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const j = await r.json();
+      const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 ontong-gasmap' } });
+      const text = await r.text();
+      if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { body: text });
+      let j; try { j = JSON.parse(text); } catch { throw Object.assign(new Error('JSON이 아닌 응답'), { body: text }); }
       return (j.RESULT && j.RESULT.OIL) || [];
-    } catch (e) { if (i === 2) throw e; await sleep(2000); }
+    } catch (e) { if (i === 2) fail(`오피넷 호출 실패(${prodcd}): ${e.message}${e.cause ? ' / ' + e.cause.code : ''}`, e.body); await sleep(2000); }
   }
 }
 
@@ -55,7 +65,7 @@ for (const prodcd of PRODUCTS) for (const [x, y] of points) {
   }
   if (!MOCK) await sleep(300);
 }
-if (!op.size) { console.error('오피넷에서 받은 주유소가 없어요. 인증키나 API 상태를 확인하세요'); process.exit(1); }
+if (!op.size) fail('오피넷에서 받은 주유소가 0곳이에요(인증키나 API 상태 확인)', `호출 ${calls}번`);
 
 // 짝 맞추기: 가까운 곳 중 이름이 겹치면 우선, 아니면 아주 가까운 곳(대략 위치는 넓게)
 const clean = s => norm(s).replace(/\(주\)|㈜|주식회사|\(유\)|유한회사|주유소|셀프|직영|에너지|SK|GS|S-OIL|에쓰오일|현대오일뱅크|오일뱅크|칼텍스|지에스|에스케이|알뜰|농협|NH|[()\s\-·.]/gi, '');
@@ -83,7 +93,8 @@ for (const p of pairs) {
   out[p.s.id] = r;
 }
 
-const now = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' '); // 한국 시간
+const now = kst(); // 한국 시간
 const result = { updatedAt: now, source: '오피넷(한국석유공사)', matched: Object.keys(out).length, total: ds.stations.length, prices: out };
 fs.writeFileSync('prices.json', JSON.stringify(result));
+fs.writeFileSync('prices-status.json', JSON.stringify({ at: now, ok: true, calls, opinet: op.size, matched: result.matched, total: result.total }, null, 1));
 console.log(`호출 ${calls}번 · 오피넷 주유소 ${op.size}곳 · 짝 맞춤 ${result.matched}/${result.total}곳 · ${now}`);
