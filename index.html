@@ -157,6 +157,14 @@ select.wide{padding:0 12px;border:0}
 .pin{width:30px;height:38px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));transition:transform .15s}
 .pin svg{width:100%;height:100%;display:block}
 .pin.sel{transform:scale(1.3);transform-origin:50% 100%}
+.cheapbar{position:absolute;left:10px;bottom:10px;z-index:500;display:none;align-items:center;gap:4px;background:rgba(15,22,32,.92);border-radius:14px;padding:4px;box-shadow:0 3px 12px rgba(0,0,0,.4)}
+.cheapbar.show{display:flex}
+.cheapbar span{font-size:13px;font-weight:800;color:#ffd166;padding:0 4px 0 6px}
+.cheapbar button{height:40px;min-width:50px;padding:0 8px;border-radius:10px;color:#fff;font-size:15px;font-weight:700}
+.cheapbar button.on{background:#ffd166;color:#1b1b1b}
+.cheap{display:flex;flex-direction:column;align-items:center;width:150px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.55))}
+.cheap .lb{background:#ffd166;color:#1b1b1b;font-weight:800;font-size:12px;line-height:1.3;border-radius:8px;padding:3px 7px;white-space:nowrap;text-align:center;margin-bottom:2px}
+.cheap .pin{filter:none}
 .me{width:26px;height:26px;border-radius:50%;background:var(--blue);border:4px solid #fff;box-shadow:0 0 0 10px rgba(22,115,230,.25)}
 .leaflet-container{font-family:inherit;background:#1d2733}
 .leaflet-control-attribution{font-size:10px;background:rgba(15,22,32,.7)!important;color:#9aa7b4}
@@ -179,6 +187,7 @@ select.wide{padding:0 12px;border:0}
       <div class="mapwrap" id="mapwrap">
         <div id="map" role="application" aria-label="주유소 지도"></div>
         <div class="zoom"><button id="zoomIn" aria-label="확대">+</button><button id="zoomOut" aria-label="축소">−</button></div>
+        <div class="cheapbar" id="cheapbar" role="group" aria-label="최저가 찾을 거리"><span>최저가</span><button data-cr="3">3km</button><button data-cr="5">5km</button><button data-cr="10">10km</button></div>
         <div class="progress" id="progress" aria-live="polite"><span id="progressText"></span><div class="bar"><i id="progressBar"></i></div></div>
         <div class="pickbar" id="pickbar"><span id="pickText">지도에서 주유소 위치를 누르세요</span><button id="pickCancel">취소</button></div>
       </div>
@@ -668,7 +677,7 @@ async function loadPrices() {
   }
   if (!best) return;
   PRICES = best.prices; PRICES_AT = best.updatedAt || '';
-  renderChips(); renderList(); if (state.sel) openCard(state.sel, false);
+  renderChips(); renderList(); drawCheap(); if (state.sel) openCard(state.sel, false);
 }
 function stDist(s) { const c = coordOf(s); return state.me && c ? distKm(state.me, c) : null; }
 const isFav = id => store.favs.includes(id);
@@ -677,12 +686,13 @@ const isFav = id => store.favs.includes(id);
    5. 지도
    ========================================================= */
 const hasLeaflet = typeof L !== 'undefined';
-let map, markerLayer, meMarker, markers = new Map();
+let map, markerLayer, cheapLayer, meMarker, markers = new Map();
 if (hasLeaflet) {
   map = L.map('map', { zoomControl: false, attributionControl: true }).setView(CONFIG.center, CONFIG.zoom);
   L.tileLayer(CONFIG.tiles.url, { maxZoom: CONFIG.tiles.maxZoom, attribution: CONFIG.tiles.attribution }).addTo(map);
   map.attributionControl.setPrefix(false);
   markerLayer = L.layerGroup().addTo(map);
+  cheapLayer = L.layerGroup().addTo(map);
   map.on('click', e => {
     if (state.picking) { setManual(state.picking, e.latlng); return; }
     closeCard();
@@ -716,6 +726,56 @@ function drawPins() {
     markers.set(s.id, m); m.addTo(markerLayer);
   }
 }
+
+/* 최저가 핀: 내 위치에서 고른 거리(3·5·10km) 안에서 휘발유·경유가 가장 싼 곳에 금색 핀을 꽂는다.
+   고른 거리는 이 폰에만 따로 기억한다(기존 저장 데이터와 별개). */
+const CHEAP_KEY = 'ontong-gasmap-cheapR';
+let cheapR = 5;
+try { const v = +localStorage.getItem(CHEAP_KEY); if ([3, 5, 10].includes(v)) cheapR = v; } catch (e) { /* 기본 5km */ }
+function findCheapest() {
+  if (!state.me) return [];
+  const best = {};
+  for (const s of STATIONS) {
+    const pr = priceOf(s.id), c = coordOf(s); if (!pr || !c) continue;
+    const d = distKm(state.me, c); if (d > cheapR) continue;
+    for (const k of ['g', 'd']) {
+      if (!pr[k]) continue;
+      const b = best[k];
+      if (!b || pr[k] < b.p || (pr[k] === b.p && d < b.d)) best[k] = { s, p: pr[k], d };
+    }
+  }
+  const bySt = new Map();
+  for (const k of ['g', 'd']) if (best[k]) { const e = bySt.get(best[k].s.id) || { s: best[k].s, fuels: [] }; e.fuels.push({ k, p: best[k].p }); bySt.set(best[k].s.id, e); }
+  return [...bySt.values()];
+}
+function drawCheap(announce) {
+  const bar = $('cheapbar');
+  bar.classList.toggle('show', Object.keys(PRICES).length > 0);
+  bar.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.cr === cheapR));
+  if (!hasLeaflet) return;
+  cheapLayer.clearLayers();
+  const list = findCheapest();
+  for (const e of list) {
+    const c = coordOf(e.s);
+    const lb = e.fuels.map(f => `${FUEL[f.k]} 최저 ${fmtWon(f.p)}`).join('<br>');
+    const h = 18 * e.fuels.length + 6;
+    const icon = L.divIcon({ className: '', html: `<div class="cheap"><div class="lb">${lb}</div><div class="pin">${pinSvg('#ffd166', '#1b1b1b')}</div></div>`, iconSize: [150, h + 40], iconAnchor: [75, h + 39] });
+    L.marker([c.lat, c.lng], { icon, title: `${e.s.name} (${cheapR}km 안 최저가)`, keyboard: false, zIndexOffset: 800 })
+      .on('click', ev => { L.DomEvent.stopPropagation(ev); openCard(e.s.id, false); })
+      .addTo(cheapLayer);
+  }
+  if (announce) {
+    if (!state.me) toast('최저가 핀은 내 위치를 찾으면 나타나요');
+    else if (!list.length) toast(`${cheapR}km 안에 가격이 있는 주유소가 없어요`);
+    else toast(`${cheapR}km 안 최저가를 금색 핀으로 표시했어요`);
+  }
+}
+$('cheapbar').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-cr]'); if (!b) return;
+  cheapR = +b.dataset.cr;
+  try { localStorage.setItem(CHEAP_KEY, String(cheapR)); } catch (e) { /* 저장 못 해도 이번엔 적용 */ }
+  drawCheap(true);
+});
 
 /* 구 버튼: 그 구의 핀이 모두 보이게 지도를 옮긴다. '전체'는 대전 전체 */
 function focusGu(gu) {
@@ -870,7 +930,7 @@ function startGps(center) {
       else meMarker.setLatLng([state.me.lat, state.me.lng]);
       if (center) map.flyTo([state.me.lat, state.me.lng], 15, { duration: .6 });
     }
-    updateGpsUi(); renderList(); updateStatus();
+    updateGpsUi(); renderList(); updateStatus(); drawCheap();
   }, err => {
     gpsBusy = false;
     state.gps = state.me ? 'on' : 'off'; updateGpsUi();
@@ -1038,6 +1098,7 @@ function renderInfo() {
         <li><b>내 위치 찾기</b>를 누르고 위치 권한을 허용하면 파란 점으로 내 위치가 보이고, 가장 가까운 주유소를 알려 줘요. 배터리를 아끼려고 위치는 계속 따라가지 않으니, 자리를 옮겼으면 <b>내 위치 다시 찾기</b>를 눌러 주세요.</li>
         <li>위쪽 <b>구 버튼</b>(대덕구·동구·서구·유성구·중구)을 누르면 그 구의 핀만 보이고 지도가 그 구로 이동해요. <b>전체</b>는 대전 전체 핀을 보여 줘요.</li>
         <li>지도의 <b>빨간 핀</b>을 누르면 주유소 이름·주소·거리가 나와요. <b>길찾기</b>를 누르면 네이버지도·티맵·카카오맵 중 골라서 바로 안내받아요.</li>
+        <li>지도 왼쪽 아래 <b>최저가 3km·5km·10km</b>를 고르면, 내 위치에서 그 거리 안에 휘발유·경유가 가장 싼 곳에 <b>금색 최저가 핀</b>이 꽂혀요.</li>
         <li><b>☆ 즐겨찾기</b>를 누르면 핀이 노랗게 바뀌고, 목록 탭에서 ★ 즐겨찾기만 따로 볼 수 있어요.</li>
         <li><b>목록 탭</b>에선 가까운 순으로 볼 수 있고, 1km·3km·5km로 거리를 좁힐 수 있어요. <b>휘발유 싼 순·경유 싼 순</b>을 누르면 가격 순으로 바뀌어요. 누르면 지도에서 바로 보여 줘요.</li>
         <li>회색 핀은 동 이름으로 잡은 <b>대략 위치</b>예요. 카드의 <b>위치 고치기</b>를 누르고 지도에서 정확한 곳을 누르면 고쳐져요.</li>
