@@ -31,9 +31,8 @@ button{cursor:pointer;border:0;background:none}
 .top .cb b{font-weight:800}
 
 /* 구 버튼 */
-.chips{flex:none;display:flex;gap:8px;overflow-x:auto;padding:12px 14px;border-bottom:1px solid var(--line);scrollbar-width:none}
-.chips::-webkit-scrollbar{display:none}
-.chip{flex:none;height:44px;padding:0 16px;border-radius:12px;background:var(--panel);border:1px solid var(--line);color:var(--sub);font-size:16px;font-weight:700;white-space:nowrap}
+.chips{flex:none;display:flex;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.chip{flex:1 1 0;height:40px;padding:0 2px;border-radius:10px;background:var(--panel);border:1px solid var(--line);color:var(--sub);font-size:clamp(13px,3.9vw,15px);font-weight:700;white-space:nowrap;letter-spacing:-.3px}
 .chip.on{background:var(--red);border-color:var(--red);color:#fff}
 
 /* 탭 화면 */
@@ -56,8 +55,6 @@ button{cursor:pointer;border:0;background:none}
 .locrow{display:flex;gap:10px}
 .locbtn{flex:1;height:58px;border-radius:16px;background:var(--blue);color:#fff;font-size:19px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:10px}
 .locbtn svg{width:26px;height:26px}
-.offbtn{flex:none;width:92px;height:58px;border-radius:16px;border:1px solid var(--line);background:var(--panel);font-size:18px;font-weight:700;color:var(--text)}
-.offbtn[disabled]{opacity:.4}
 .status{margin:10px 2px 0;font-size:15px;color:var(--sub);line-height:1.5;min-height:22px}
 .status b{color:var(--text)}
 
@@ -176,7 +173,6 @@ select.wide{padding:0 12px;border:0}
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="7.5"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></svg>
             <span id="locateText">내 위치 찾기</span>
           </button>
-          <button class="offbtn" id="gpsOff" disabled>끄기</button>
         </div>
         <div class="status" id="status" aria-live="polite"></div>
       </div>
@@ -825,18 +821,8 @@ function startGps(center) {
     updateStatus(err.code === 1 ? '위치 권한이 꺼져 있어요. 브라우저 설정에서 이 사이트의 위치를 허용한 뒤 다시 눌러 주세요.' : null);
   }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
 }
-function stopGps() {
-  if (watchId != null) navigator.geolocation.clearWatch(watchId);
-  watchId = null; state.me = null; state.acc = null; state.gps = 'off';
-  if (meMarker && hasLeaflet) { map.removeLayer(meMarker); meMarker = null; }
-  store.gpsOff = true; save();
-  if (state.radius) state.radius = 0;
-  renderChips(); updateGpsUi(); render();
-  toast('내 위치를 껐어요. 다시 쓰려면 내 위치 찾기를 눌러 주세요');
-}
 function updateGpsUi() {
   $('locateText').textContent = state.gps === 'on' ? '내 위치 다시 찾기' : state.gps === 'finding' ? '내 위치 찾는 중…' : '내 위치 찾기';
-  $('gpsOff').disabled = state.gps === 'off';
 }
 function nearest() {
   if (!state.me) return null;
@@ -863,7 +849,6 @@ function updateStatus(override) {
   placeCard();
 }
 $('locate').onclick = () => startGps(true);
-$('gpsOff').onclick = stopGps;
 
 /* =========================================================
    11. 길찾기 (폰 종류 자동 감지)
@@ -1085,7 +1070,8 @@ window.addEventListener('resize', () => { placeCard(); if (hasLeaflet) map.inval
 
 $('cashback').innerHTML = `<b>${esc(CONFIG.cashback.title)}</b> · ${esc(CONFIG.cashback.short)}`;
 renderChips(); updateGpsUi(); render();
-if (window.isSecureContext && 'geolocation' in navigator && !store.gpsOff) startGps(true);
+// 끄기 버튼은 없앴으므로 예전에 꺼 둔 기록(gpsOff)은 무시하고 항상 내 위치를 찾는다
+if (window.isSecureContext && 'geolocation' in navigator) startGps(true);
 if (hasLeaflet) runGeocode();
 }
 </script>
