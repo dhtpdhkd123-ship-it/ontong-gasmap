@@ -33,7 +33,7 @@ button{cursor:pointer;border:0;background:none}
 .app{height:100%;max-width:640px;margin:0 auto;display:flex;flex-direction:column;background:var(--bg)}
 
 /* 빨간 헤더 */
-.top{flex:none;padding:calc(8px + var(--safeT)) 14px 8px;background:linear-gradient(100deg,var(--red),var(--red2));color:#fff}
+.top{flex:none;position:relative;padding:calc(8px + var(--safeT)) 52px 8px 14px;background:linear-gradient(100deg,var(--red),var(--red2));color:#fff}
 .top h1{margin:0;font-size:20px;line-height:1.25;font-weight:800;letter-spacing:-.3px}
 .top .cb{margin-top:0;font-size:13px;opacity:.95}
 .top .cb b{font-weight:800}
@@ -127,6 +127,24 @@ select.wide{padding:0 12px;border:0}
 .note{font-size:13px;color:var(--sub);line-height:1.55}
 .note a{color:#9cc3ff}
 
+/* 오른쪽 위 ⋮ 메뉴 */
+.more{position:absolute;right:4px;top:calc(4px + var(--safeT));width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:#fff}
+.more svg{width:24px;height:24px}
+.more:active{background:rgba(0,0,0,.15)}
+.menu{position:fixed;right:max(8px,calc(50vw - 312px));top:calc(48px + var(--safeT));z-index:1050;min-width:210px;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.5);display:none}
+.menu.show{display:block}
+.menu button{display:block;width:100%;height:48px;padding:0 14px;border-radius:10px;text-align:left;font-size:16px;font-weight:700}
+.menu button:active{background:var(--line)}
+.menu hr{border:0;border-top:1px solid var(--line);margin:4px 6px}
+.dialog .head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.dialog .head h3{flex:1;margin:0}
+.dialog .x{width:44px;height:44px;border-radius:12px;background:var(--panel2);font-size:20px;font-weight:700;flex:none}
+.dialog .box{background:var(--panel2);border-color:var(--line)}
+.dialog .box h4{margin:0 0 6px;font-size:16px}
+.dialog .box p{margin:0 0 6px}
+.dialog .box a,.dialog a{color:#9cc3ff}
+.dialog .steps{font-size:14px}
+
 /* 아래 탭 막대 */
 .tabs{flex:none;display:flex;border-top:1px solid var(--line);background:var(--bg);padding-bottom:var(--safeB)}
 .tab{flex:1;height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--sub);font-size:12px;font-weight:700}
@@ -177,6 +195,7 @@ select.wide{padding:0 12px;border:0}
   <header class="top">
     <h1>온통대전 캐시백 주유소</h1>
     <div class="cb" id="cashback"></div>
+    <button class="more" id="moreBtn" aria-label="메뉴 열기" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
   </header>
 
   <nav class="chips" id="chips" aria-label="구 선택"></nav>
@@ -224,6 +243,16 @@ select.wide{padding:0 12px;border:0}
 </div>
 
 <div class="dim" id="navDim"><div class="dialog" id="navDialog"></div></div>
+<div class="menu" id="menu" role="menu" aria-label="메뉴">
+  <button role="menuitem" data-page="settings">설정</button>
+  <button role="menuitem" data-page="sources">데이터 출처</button>
+  <hr>
+  <button role="menuitem" data-page="terms">이용약관</button>
+  <button role="menuitem" data-page="privacy">개인정보처리방침</button>
+  <hr>
+  <button role="menuitem" data-page="about">앱 정보</button>
+</div>
+<div class="dim" id="pageDim"><div class="dialog" id="pageDialog" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <input type="file" id="csvFile" accept=".csv,text/csv" hidden>
 <input type="file" id="jsonFile" accept=".json,application/json" hidden>
@@ -480,7 +509,7 @@ select.wide{padding:0 12px;border:0}
    1. 설정: 지도 타일과 주소→좌표 변환은 여기 한 곳에서만 바꾼다
    ========================================================= */
 // 버전: 큰 변화.기능 추가.수정 (0.x는 앱 등록 전 시험판). 바꿀 때마다 올리고 CHANGELOG.md에 적는다.
-const APP_VERSION = '0.10.4';
+const APP_VERSION = '0.11.0';
 const CONFIG = {
   center: [36.3504, 127.3845], zoom: 12,
   bounds: { south: 36.18, west: 127.24, north: 36.50, east: 127.56 },
@@ -1092,7 +1121,7 @@ async function runGeocode() {
 }
 
 /* =========================================================
-   13. 안내 탭: 캐시백, 사용법, 기본 내비 (CSV·백업 기능은 화면에서 뺌, 코드만 남김)
+   13. 안내 탭: 캐시백, 사용법만 (기본 내비·출처·약관은 ⋮ 메뉴, CSV·백업 기능은 화면에서 뺌, 코드만 남김)
    ========================================================= */
 function download(name, text) {
   const a = document.createElement('a');
@@ -1101,7 +1130,6 @@ function download(name, text) {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 function renderInfo() {
-  const navOpts = [['', '매번 고르기'], ...appsForOS().filter(k => k !== 'geo').map(k => [k, NAV_APPS[k].label])];
   const cb = CONFIG.cashback;
   $('info').innerHTML = `
     <div class="box">
@@ -1120,30 +1148,105 @@ function renderInfo() {
         <li><b>☆ 즐겨찾기</b>를 누르면 핀이 노랗게 바뀌고, 목록 탭에서 ★ 즐겨찾기만 따로 볼 수 있어요.</li>
         <li><b>목록 탭</b>에선 가까운 순으로 볼 수 있고, 1km·3km·5km로 거리를 좁힐 수 있어요. <b>휘발유 싼 순·경유 싼 순</b>을 누르면 가격 순으로 바뀌어요. 누르면 지도에서 바로 보여 줘요.</li>
         <li>회색 핀은 동 이름으로 잡은 <b>대략 위치</b>예요. 카드의 <b>위치 고치기</b>를 누르고 지도에서 정확한 곳을 누르면 고쳐져요.</li>
-        <li>홈 화면에 두면 앱처럼 쓸 수 있어요. 크롬은 <b>⋮ → 홈 화면에 추가</b>, 아이폰 사파리는 <b>공유 → 홈 화면에 추가</b>.</li>
+        <li>홈 화면에 두면 앱처럼 쓸 수 있어요. 크롬은 브라우저 메뉴 <b>⋮ → 홈 화면에 추가</b>, 아이폰 사파리는 <b>공유 → 홈 화면에 추가</b>.</li>
       </ol>
     </div>
+    <div class="note" style="padding:0 4px">가맹점으로 등록돼 있어도 실제 결제가 안 될 수 있으니 처음 가는 곳은 결제 전에 확인해 주세요.<br>기본 내비, 데이터 출처, 이용약관은 오른쪽 위 <b>⋮</b> 메뉴에 있어요.</div>`;
+}
+
+/* =========================================================
+   13-1. 오른쪽 위 ⋮ 메뉴: 설정, 데이터 출처, 이용약관, 개인정보처리방침, 앱 정보
+   문의 이메일은 사용자가 정하면 CONTACT와 privacy.html에 적는다
+   ========================================================= */
+const CONTACT = '';  // 예: 'abc@example.com' (개인정보처리방침·앱 정보에 같이 쓰임)
+const POLICY_DATE = '2026-12-11';
+function contactHtml() {
+  return CONTACT ? `<a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a>` : '문의 이메일은 준비 중이에요';
+}
+const PAGES = {
+  settings: () => {
+    const navOpts = [['', '매번 고르기'], ...appsForOS().filter(k => k !== 'geo').map(k => [k, NAV_APPS[k].label])];
+    return { title: '설정', html: `
     <div class="box">
-      <h3>기본 내비</h3>
+      <h4>기본 내비</h4>
       <select class="wide" id="navSel">${navOpts.map(([v, t]) => `<option value="${v}"${store.nav === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
       <div class="note">정해 두면 길찾기를 누를 때 고르지 않고 바로 그 앱이 열려요.</div>
+    </div>`, after: () => { $('navSel').onchange = e => { store.nav = e.target.value; save(); toast(store.nav ? `기본 내비: ${NAV_APPS[store.nav].label}` : '길찾기 때마다 앱을 골라요'); }; } };
+  },
+  sources: () => ({ title: '데이터 출처', html: `
+    <div class="box">
+      <h4>온통대전 가맹점(주유소) 목록</h4>
+      <p>출처: 공공데이터포털, <a href="https://www.data.go.kr/data/15178402/fileData.do" target="_blank" rel="noopener">대전광역시_온통대전 가맹점 정보</a> (제공: 대전광역시)</p>
+      <div class="note">기준일 ${esc(DATA_INFO.baseDate)}. 업종이 주유소인 곳만 골라 같은 주소를 하나로 합쳤어요(${STATIONS.length}곳). 이용허락범위: 제한 없음.</div>
     </div>
     <div class="box">
-      <h3>이용 안내와 책임</h3>
-      <ul class="steps">
-        <li><b>개인 제작 비공식 서비스예요.</b> 대전광역시, 온통대전 운영 기관, 한국석유공사(오피넷)와 관계없고, 이들이 만들거나 확인한 서비스가 아니에요.</li>
-        <li><b>정보가 실제와 다를 수 있어요.</b> 가맹점 목록은 공공데이터 기준일 자료라 그 뒤에 바뀐 가맹점은 반영되지 않았을 수 있어요. 결제 가능 여부는 주유소에서 결제 전에 꼭 확인해 주세요.</li>
-        <li><b>기름 가격은 참고용이에요.</b> 오피넷 자료를 하루 3번 받아 보여 주는 거라 지금 주유소에 붙은 가격과 다를 수 있어요.</li>
-        <li><b>캐시백 비율·한도는 바뀔 수 있어요.</b> 정확한 내용은 온통대전 공식 앱과 대전시 발표에서 확인해 주세요.</li>
-        <li><b>위치는 내 폰 안에서만 써요.</b> 내 위치, 즐겨찾기, 고친 위치는 이 기기에만 저장되고 제작자에게 보내지지 않아요. 주소 검색과 지도 그림은 OpenStreetMap 서버에서 받아 와요.</li>
-        <li><b>길찾기는 다른 앱이 안내해요.</b> 네이버지도·티맵·카카오맵 등 연결한 앱의 경로와 정보는 그 앱이 책임져요. 운전 중에는 화면을 조작하지 마세요.</li>
-        <li><b>책임의 한계:</b> 이 서비스는 무료로, 있는 그대로 제공돼요. 여기 나온 정보를 믿고 생긴 헛걸음, 가격 차이, 캐시백 미적립 같은 손해에 대해 제작자는 책임지지 않아요.</li>
-        <li>서비스는 예고 없이 바뀌거나 멈출 수 있어요.</li>
-      </ul>
+      <h4>기름 가격과 주유소 위치</h4>
+      <p>출처: 한국석유공사(<a href="https://www.opinet.co.kr" target="_blank" rel="noopener">오피넷</a>)</p>
+      <div class="note">${PRICES_AT ? `${esc(PRICES_AT)} 기준. ` : ''}하루 3번 받아 와요. 핀 위치 일부도 오피넷 좌표를 썼어요.</div>
     </div>
-    <div class="note" style="padding:0 4px">가맹점으로 등록돼 있어도 실제 결제가 안 될 수 있으니 처음 가는 곳은 결제 전에 확인해 주세요.<br>가맹점 정보 기준일 ${esc(DATA_INFO.baseDate)} · 주유소 ${STATIONS.length}곳 (공공데이터포털)<br>${PRICES_AT ? `기름 가격 오피넷(한국석유공사) · ${esc(PRICES_AT)} 기준, 하루 3번 갱신이라 실제 가격과 다를 수 있어요<br>` : ''}지도 © OpenStreetMap 기여자 · 좌표 변환 Nominatim<br>버전 ${APP_VERSION}</div>`;
-  $('navSel').onchange = e => { store.nav = e.target.value; save(); toast(store.nav ? `기본 내비: ${NAV_APPS[store.nav].label}` : '길찾기 때마다 앱을 골라요'); };
+    <div class="box">
+      <h4>캐시백 비율과 한도</h4>
+      <p>출처: ${esc(CONFIG.cashback.source)}</p>
+      <div class="note">${esc(CONFIG.cashback.checkedAt)} 확인. 정확한 내용은 온통대전 공식 앱에서 확인해 주세요.</div>
+    </div>
+    <div class="box">
+      <h4>지도</h4>
+      <p>지도 데이터 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 기여자 (ODbL 라이선스)</p>
+      <div class="note">지도 그림은 OpenStreetMap 재단 서버, 주소→좌표 변환은 Nominatim을 써요. 지도 오른쪽 아래에도 같은 표기가 있어요.</div>
+    </div>
+    <div class="box">
+      <h4>만들 때 쓴 도구</h4>
+      <div class="note">지도 화면 <a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a> (BSD-2 라이선스) · 글꼴 <a href="https://github.com/orioncactus/pretendard" target="_blank" rel="noopener">Pretendard</a> (SIL 오픈 폰트 라이선스)</div>
+    </div>` }),
+  terms: () => ({ title: '이용약관', html: `
+    <ul class="steps">
+      <li><b>개인 제작 비공식 서비스예요.</b> 대전광역시, 온통대전 운영 기관, 한국석유공사(오피넷)와 관계없고, 이들이 만들거나 확인한 서비스가 아니에요.</li>
+      <li><b>정보가 실제와 다를 수 있어요.</b> 가맹점 목록은 공공데이터 기준일 자료라 그 뒤에 바뀐 가맹점은 반영되지 않았을 수 있어요. 결제 가능 여부는 주유소에서 결제 전에 꼭 확인해 주세요.</li>
+      <li><b>기름 가격은 참고용이에요.</b> 오피넷 자료를 하루 3번 받아 보여 주는 거라 지금 주유소에 붙은 가격과 다를 수 있어요.</li>
+      <li><b>캐시백 비율·한도는 바뀔 수 있어요.</b> 정확한 내용은 온통대전 공식 앱과 대전시 발표에서 확인해 주세요.</li>
+      <li><b>위치는 내 폰 안에서만 써요.</b> 자세한 내용은 개인정보처리방침에 있어요.</li>
+      <li><b>길찾기는 다른 앱이 안내해요.</b> 네이버지도·티맵·카카오맵 등 연결한 앱의 경로와 정보는 그 앱이 책임져요. 운전 중에는 화면을 조작하지 마세요.</li>
+      <li><b>책임의 한계:</b> 이 서비스는 무료로, 있는 그대로 제공돼요. 여기 나온 정보를 믿고 생긴 헛걸음, 가격 차이, 캐시백 미적립 같은 손해에 대해 제작자는 책임지지 않아요.</li>
+      <li>서비스는 예고 없이 바뀌거나 멈출 수 있어요.</li>
+    </ul>
+    <div class="note">시행일 ${POLICY_DATE}</div>` }),
+  privacy: () => ({ title: '개인정보처리방침', html: `
+    <p>이 앱은 회원가입이 없고, 제작자는 이용자의 개인정보를 모으거나 서버에 저장하지 않아요.</p>
+    <ul class="steps">
+      <li><b>위치:</b> 내 위치는 가까운 주유소와 거리를 계산할 때 이 폰 안에서만 써요. 제작자에게 보내지 않고 저장하지도 않아요. 위치 권한은 폰 설정에서 언제든 끌 수 있어요.</li>
+      <li><b>폰에 저장되는 것:</b> 즐겨찾기, 직접 고친 주유소 위치, 기본 내비, 최저가 거리 설정은 이 기기 브라우저 저장소에만 남아요. 앱을 지우거나 사이트 데이터를 지우면 함께 지워져요.</li>
+      <li><b>외부 서비스:</b> 화면과 자료를 받아 올 때 GitHub Pages(사이트), OpenStreetMap(지도 그림·주소 변환), unpkg·jsDelivr(지도 도구·글꼴) 서버에 접속하면서 기기의 IP 주소 같은 접속 정보가 그 회사에 전달될 수 있어요. 그 정보는 각 회사의 방침에 따라 처리되고 제작자는 받지 않아요.</li>
+      <li><b>길찾기:</b> 길찾기를 누르면 고른 주유소의 이름과 좌표가 네이버지도·티맵·카카오맵 등 그 앱으로 넘어가요.</li>
+      <li><b>제3자 제공·위탁:</b> 제작자가 개인정보를 남에게 주거나 맡기는 일은 없어요.</li>
+      <li><b>문의:</b> ${contactHtml()}</li>
+    </ul>
+    <div class="note">시행일 ${POLICY_DATE} · <a href="privacy.html" target="_blank" rel="noopener">따로 열기</a></div>` }),
+  about: () => ({ title: '앱 정보', html: `
+    <div class="box">
+      <h4>온통대전 캐시백 주유소</h4>
+      <p>버전 ${APP_VERSION}</p>
+      <div class="note">대전 지역화폐 온통대전 가맹 주유소를 지도로 보여 주는 개인 제작 비공식 앱이에요.<br>문의: ${contactHtml()}</div>
+    </div>` })
+};
+function openMenu(show) {
+  $('menu').classList.toggle('show', show);
+  $('moreBtn').setAttribute('aria-expanded', String(show));
 }
+function openPage(key) {
+  const pg = PAGES[key](); openMenu(false);
+  $('pageDialog').innerHTML = `<div class="head"><h3>${pg.title}</h3><button class="x" id="pageClose" aria-label="닫기">✕</button></div>${pg.html}`;
+  $('pageDialog').setAttribute('aria-label', pg.title);
+  $('pageDim').classList.add('show'); $('pageDialog').scrollTop = 0;
+  $('pageClose').onclick = closePage;
+  if (pg.after) pg.after();
+  $('pageClose').focus();
+}
+function closePage() { $('pageDim').classList.remove('show'); }
+$('moreBtn').onclick = e => { e.stopPropagation(); openMenu(!$('menu').classList.contains('show')); };
+$('menu').addEventListener('click', e => { const b = e.target.closest('[data-page]'); if (b) openPage(b.dataset.page); });
+document.addEventListener('click', e => { if (!e.target.closest('#menu')) openMenu(false); });
+$('pageDim').addEventListener('click', e => { if (e.target === $('pageDim')) closePage(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { openMenu(false); closePage(); } });
 
 $('csvFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
